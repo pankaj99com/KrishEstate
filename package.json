@@ -9,8 +9,11 @@
     "demo": "node --no-warnings=ExperimentalWarning scripts/demo.js",
     "backup": "node --no-warnings=ExperimentalWarning scripts/backup.js"
   },
-  "engines": { "node": ">=22.13" },
+  "engines": {
+    "node": "22.x"
+  },
   "dependencies": {
-    "express": "^4.21.2"
+    "express": "^4.21.2",
+    "libsql": "^0.5.29"
   }
 }

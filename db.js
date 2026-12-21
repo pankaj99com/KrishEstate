@@ -1,13 +1,57 @@
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
 const crypto = require('crypto');
-const { DatabaseSync } = require('node:sqlite');
 
-const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
-fs.mkdirSync(DATA_DIR, { recursive: true });
+// Storage driver:
+//  - default: built-in node:sqlite file in ./data (PC / VPS / Azure)
+//  - TURSO_DATABASE_URL set (Vercel): libSQL embedded replica in /tmp that syncs with the Turso cloud database
+//  - DB_DRIVER=libsql: libSQL with a local file (used to test the Vercel code path locally)
+const TURSO_URL = process.env.TURSO_DATABASE_URL;
+const USE_LIBSQL = !!TURSO_URL || process.env.DB_DRIVER === 'libsql';
 
-const db = new DatabaseSync(process.env.DB_FILE || path.join(DATA_DIR, 'krish.db'));
-db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+// Gives libSQL the same calling convention as node:sqlite (positional values, no booleans/undefined, plain rows).
+function wrapLibsql(raw) {
+  const norm = (p) => p.map((v) => (v === undefined ? null : typeof v === 'boolean' ? (v ? 1 : 0) : v));
+  const clean = (r) => { if (r && typeof r === 'object') delete r._metadata; return r; };
+  let lastSync = 0;
+  return {
+    exec: (sql) => raw.exec(sql),
+    prepare(sql) {
+      const s = raw.prepare(sql);
+      return {
+        get: (...p) => clean(s.get(norm(p))),
+        all: (...p) => s.all(norm(p)).map(clean),
+        run: (...p) => { const r = s.run(norm(p)); return { changes: r.changes, lastInsertRowid: r.lastInsertRowid }; },
+      };
+    },
+    // Pull changes made by other server instances (at most every 300 ms).
+    sync() { if (TURSO_URL && Date.now() - lastSync > 300) { raw.sync(); lastSync = Date.now(); } },
+  };
+}
+
+if (process.env.VERCEL && !TURSO_URL) throw new Error('No database connected: add a Turso database to this Vercel project (Storage tab) so TURSO_DATABASE_URL and TURSO_AUTH_TOKEN are set.');
+
+let db;
+if (USE_LIBSQL) {
+  const Database = require('libsql');
+  if (TURSO_URL) {
+    const raw = new Database(path.join(os.tmpdir(), `krish-replica-${process.pid}.db`), { syncUrl: TURSO_URL, authToken: process.env.TURSO_AUTH_TOKEN });
+    raw.sync();
+    db = wrapLibsql(raw);
+  } else {
+    const dir = process.env.DATA_DIR || path.join(__dirname, 'data');
+    fs.mkdirSync(dir, { recursive: true });
+    db = wrapLibsql(new Database(process.env.DB_FILE || path.join(dir, 'krish-libsql.db')));
+  }
+} else {
+  const { DatabaseSync } = require('node:sqlite');
+  const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  db = new DatabaseSync(process.env.DB_FILE || path.join(DATA_DIR, 'krish.db'));
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+  db.sync = () => {};
+}
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS users (

@@ -164,7 +164,9 @@ function recordFailure(key) {
 // ---------- App ----------
 const app = express();
 app.disable('x-powered-by');
-app.set('trust proxy', 'loopback, linklocal, uniquelocal');
+// On Vercel every request arrives through Vercel's proxy; elsewhere only trust local reverse proxies.
+app.set('trust proxy', process.env.VERCEL ? true : 'loopback, linklocal, uniquelocal');
+app.use((_req, _res, next) => { try { db.sync(); } catch (e) { console.error('db sync failed', e.message); } next(); });
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
@@ -633,6 +635,9 @@ app.delete('/api/leads/:id', adminOnly, wrap((req) => {
   const lead = getLeadFor(req, req.params.id);
   transaction(() => {
     freeLeadUnits(lead.id);
+    db.prepare('DELETE FROM activities WHERE lead_id = ?').run(lead.id);
+    db.prepare('UPDATE calls SET lead_id = NULL WHERE lead_id = ?').run(lead.id);
+    db.prepare('UPDATE payments SET lead_id = NULL WHERE lead_id = ?').run(lead.id);
     db.prepare('DELETE FROM leads WHERE id = ?').run(lead.id);
   });
   audit(req.user.id, 'lead_deleted', `Lead #${lead.id} ${lead.full_name} (${lead.phone}) owned by ${lead.assigned_name}`);
@@ -766,6 +771,8 @@ app.delete('/api/projects/:id', adminOnly, wrap((req) => {
     audit(req.user.id, 'project_archived', existing.name);
     return { ok: true, archived: true, message: `${used} lead(s) belong to this project, so it was archived instead of deleted.` };
   }
+  db.prepare('UPDATE payments SET unit_id = NULL WHERE unit_id IN (SELECT id FROM units WHERE project_id = ?)').run(existing.id);
+  db.prepare('DELETE FROM units WHERE project_id = ?').run(existing.id);
   db.prepare('DELETE FROM projects WHERE id = ?').run(existing.id);
   audit(req.user.id, 'project_deleted', existing.name);
   return { ok: true };
@@ -1697,6 +1704,9 @@ app.delete('/api/integrations/:id', adminOnly, wrap((req) => {
   const i = getIntegrationOr404(req.params.id);
   const used = db.prepare('SELECT COUNT(*) AS c FROM leads WHERE integration_id = ?').get(i.id).c;
   if (used) { db.prepare('UPDATE integrations SET active = 0 WHERE id = ?').run(i.id); audit(req.user.id, 'integration_paused', i.public_id); return { ok: true, paused: true, message: `${used} leads came from this integration, so it was paused instead of deleted.` }; }
+  db.prepare('DELETE FROM integration_events WHERE integration_id = ?').run(i.id);
+  db.prepare('UPDATE calls SET integration_id = NULL WHERE integration_id = ?').run(i.id);
+  db.prepare('UPDATE payments SET integration_id = NULL WHERE integration_id = ?').run(i.id);
   db.prepare('DELETE FROM integrations WHERE id = ?').run(i.id);
   audit(req.user.id, 'integration_deleted', i.public_id);
   return { ok: true };

@@ -79,6 +79,15 @@ sudo apt install -y caddy && echo "crm.krishrealestate.in { reverse_proxy localh
 After it is online, log in as admin → **☰ More → 🔌 Integrations** → enter the **Public https address** at the bottom.
 All lead links, payment links and webhook URLs update automatically.
 
+### Vercel + Turso (currently live at https://krish-realestate-app.vercel.app)
+Vercel does not keep files, so the database lives in **Turso** (free tier). The app switches to it automatically when
+`TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` are set.
+1. Vercel project → **Storage → Create Database → Turso** → connect it to the project (Production).
+2. Project **Settings → Environment Variables**: `SESSION_SECRET` (long random text) and `COOKIE_SECURE` = `1`.
+3. Deploy from the app folder: `npx.cmd vercel deploy --prod` (or push to GitHub if the repo is connected).
+Note: Vercel's free Hobby plan is for non-commercial use – use **Vercel Pro** for the business. Turso has its own
+backups; you can also export from the Turso dashboard.
+
 ---
 
 ## First-time setup (both options)
