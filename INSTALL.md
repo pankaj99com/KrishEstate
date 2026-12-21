@@ -114,6 +114,10 @@ backups; you can also export from the Turso dashboard.
 8. **Public website**: share `https://<your-address>/` with customers (ads, WhatsApp, visiting cards). Projects marked
    *active* with flats added appear there automatically with live availability. Every customer who registers appears
    in **Leads** with source *Customer portal – website sign-ups* and is auto-assigned to a sales person.
+9. **Testimonials** (☰ More → ⭐ Testimonials): the website starts with 8 *illustrative* stories (happy buyers, buyers
+   helped with finance, owners cared for 10+ years), clearly labelled “Illustrative story”. Replace them with your real
+   customers’ words – only with their permission – and set **Is this a real customer?** to *Real customer*; the label
+   then changes to “✔ Verified homeowner”. Hide or delete any story you don’t want shown.
 
 ## Install on phones (like an app)
 

@@ -1886,13 +1886,53 @@ app.get('/api/calls', wrap((req) => {
   return { calls, pending, unreturned, executives: exec, trend, by_source: bySource, totals: { ...tot, unreturned: unreturned.length }, provider: telephony().provider };
 }));
 
+// ======================= Testimonials (admin-managed, shown on the public website) =======================
+const TESTIMONIAL_KINDS = ['happy', 'finance', 'care'];
+function testimonialInput(b) {
+  const t = {
+    name: str(b.name, 80), place: str(b.place, 80), project: str(b.project, 80), title: str(b.title, 140), quote: str(b.quote, 900),
+    kind: TESTIMONIAL_KINDS.includes(b.kind) ? b.kind : 'happy',
+    rating: Math.min(5, Math.max(1, Number(b.rating) || 5)),
+    purchase_year: b.purchase_year ? Number(b.purchase_year) : null,
+    verified: b.verified === true || b.verified === 'on' || b.verified === '1' || b.verified === 1 ? 1 : 0,
+    published: b.published === false || b.published === '0' || b.published === 0 ? 0 : 1,
+    sort: Number(b.sort) || 0,
+  };
+  if (t.name.length < 2) throw bad('Customer name is required');
+  if (t.quote.length < 20) throw bad('Write the customer’s words (at least 20 characters)');
+  if (t.purchase_year !== null && (!Number.isInteger(t.purchase_year) || t.purchase_year < 1980 || t.purchase_year > new Date().getFullYear())) throw bad('Purchase year looks wrong');
+  return t;
+}
+app.get('/api/testimonials', adminOnly, wrap(() => db.prepare('SELECT * FROM testimonials ORDER BY sort, id').all()));
+app.post('/api/testimonials', adminOnly, wrap((req) => {
+  const t = testimonialInput(req.body || {});
+  const info = db.prepare('INSERT INTO testimonials (name, place, project, kind, title, quote, rating, purchase_year, verified, published, sort) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(t.name, t.place, t.project, t.kind, t.title, t.quote, t.rating, t.purchase_year, t.verified, t.published, t.sort);
+  audit(req.user.id, 'testimonial_added', t.name);
+  return { id: Number(info.lastInsertRowid) };
+}));
+app.put('/api/testimonials/:id', adminOnly, wrap((req) => {
+  const cur = db.prepare('SELECT * FROM testimonials WHERE id = ?').get(Number(req.params.id));
+  if (!cur) throw new HttpError(404, 'Not found');
+  const t = testimonialInput({ ...cur, ...(req.body || {}) });
+  db.prepare('UPDATE testimonials SET name = ?, place = ?, project = ?, kind = ?, title = ?, quote = ?, rating = ?, purchase_year = ?, verified = ?, published = ?, sort = ? WHERE id = ?')
+    .run(t.name, t.place, t.project, t.kind, t.title, t.quote, t.rating, t.purchase_year, t.verified, t.published, t.sort, cur.id);
+  audit(req.user.id, 'testimonial_updated', t.name);
+  return { ok: true };
+}));
+app.delete('/api/testimonials/:id', adminOnly, wrap((req) => {
+  db.prepare('DELETE FROM testimonials WHERE id = ?').run(Number(req.params.id));
+  audit(req.user.id, 'testimonial_deleted', `#${req.params.id}`);
+  return { ok: true };
+}));
+
 // ======================= Public website: customer accounts (no access to the staff portal) =======================
 const CUST_COOKIE = 'krish_cust';
 const CUST_SESSION_DAYS = 30;
 const PORTAL_INTEGRATION = 'Customer portal – website sign-ups';
 const REQUEST_KINDS = {
   property: 'Interested in a property', site_visit: 'Site visit request', interior: 'Interior design consultation', home_loan: 'Home loan assistance',
-  legal: 'Legal & registration help', nri: 'NRI desk', management: 'Property management / rental', callback: 'Call-back request',
+  legal: 'Legal & registration help', nri: 'NRI desk', management: 'Property management / rental', callback: 'Call-back request', aftercare: 'After-sales care (existing owner)',
 };
 const FRIENDLY_STAGE = { registered: 'Request received', onboarded: 'Advisor assigned', project_explained: 'Exploring options', floor_plan: 'Exploring options',
   pricing: 'Pricing shared', site_visit: 'Site visit done', negotiation: 'Finalising your home', booked: 'Home booked 🎉' };
@@ -1951,6 +1991,12 @@ app.get('/c/api/projects', wrap((_req, res) => {
       by_config: cfg.map((r) => ({ ...r, available: r.available || 0, min_price: p.basic_rate ? r.min_price : null, max_price: p.basic_rate ? r.max_price : null })),
     };
   });
+}));
+
+app.get('/c/api/testimonials', wrap((_req, res) => {
+  res.setHeader('Cache-Control', 'public, max-age=60');
+  return db.prepare('SELECT id, name, place, project, kind, title, quote, rating, purchase_year, verified FROM testimonials WHERE published = 1 ORDER BY sort, id LIMIT 60').all()
+    .map((t) => ({ ...t, verified: !!t.verified }));
 }));
 
 app.post('/c/api/signup', wrap((req, res) => {

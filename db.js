@@ -265,6 +265,22 @@ CREATE TABLE IF NOT EXISTS customer_requests (
 );
 CREATE INDEX IF NOT EXISTS ix_creq_customer ON customer_requests(customer_id);
 
+CREATE TABLE IF NOT EXISTS testimonials (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  place TEXT NOT NULL DEFAULT '',
+  project TEXT NOT NULL DEFAULT '',
+  kind TEXT NOT NULL DEFAULT 'happy',
+  title TEXT NOT NULL DEFAULT '',
+  quote TEXT NOT NULL,
+  rating INTEGER NOT NULL DEFAULT 5,
+  purchase_year INTEGER,
+  verified INTEGER NOT NULL DEFAULT 0,
+  published INTEGER NOT NULL DEFAULT 1,
+  sort INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `);
 
@@ -277,6 +293,30 @@ if (!leadCols.includes('integration_id')) db.exec('ALTER TABLE leads ADD COLUMN 
 if (!leadCols.includes('campaign')) db.exec("ALTER TABLE leads ADD COLUMN campaign TEXT NOT NULL DEFAULT ''");
 if (!leadCols.includes('external_ref')) db.exec("ALTER TABLE leads ADD COLUMN external_ref TEXT NOT NULL DEFAULT ''");
 if (!leadCols.includes('first_call_at')) db.exec('ALTER TABLE leads ADD COLUMN first_call_at TEXT');
+
+// Starter stories for the public website. They are marked unverified, so the site labels them "Illustrative story"
+// until the admin replaces them with real customers' words (with consent) and ticks "verified".
+if (db.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('testimonials_seeded', '1')").run().changes === 1) {
+  const add = db.prepare('INSERT INTO testimonials (name, place, project, kind, title, quote, rating, purchase_year, verified, sort) VALUES (?, ?, ?, ?, ?, ?, 5, ?, 0, ?)');
+  [
+    ['Meera & Arjun', 'Whitefield', '3 BHK', 'happy', 'Eleven projects later, we finally felt sure',
+      'Every other site gave us a “special price”. Krish showed the rate per square foot upfront, walked us through the tower floor by floor and held our flat for 48 hours so my parents could see it. No pressure – just clarity.', 2025],
+    ['Farhan S.', 'Dubai (NRI)', '2 BHK', 'happy', 'Bought, registered and furnished from 2,500 km away',
+      'Video walkthroughs on weekends, documents signed digitally, and the interiors were finished before I flew in. My advisor was one WhatsApp away the entire time.', 2024],
+    ['Lakshmi N.', 'Hebbal', '2 BHK · ready to move', 'happy', 'A retired teacher’s first home of her own',
+      'I wanted a ground-floor home near the lift and a park. They found exactly that and sat with me through every page of the registration.', 2025],
+    ['Ravi & Divya', 'Sarjapur Road', '3 BHK', 'finance', 'We were ₹6 lakh short of the down payment',
+      'We had almost given up. Our advisor checked our loan eligibility, added Divya as a co-applicant, and suggested a construction-linked plan so the payments were spread across the build. Two years later, we have the keys.', 2024],
+    ['Sandeep G.', 'Yelahanka', '2 BHK', 'finance', 'Self-employed, and banks kept saying no',
+      'I run a small delivery business, so my paperwork was messy. The Krish team helped me organise ITRs and bank statements, approached lenders who understand business owners, and the loan came through.', 2025],
+    ['Anitha J.', 'Electronic City', 'Compact 2 BHK', 'finance', 'A single mother’s dream, one step at a time',
+      'I started with a small booking amount and paid in stages as construction progressed. They also checked which government housing schemes I could apply for. My daughter now has her own room.', 2023],
+    ['The Rao family', 'Koramangala', '3 BHK', 'care', 'Twelve years after handover, still the same care desk',
+      'When we moved to Pune, Krish found us a tenant and handled rent and repairs. When we came back, their studio redid our kitchen. Twelve years on, one call still gets things done.', 2013],
+    ['Col. Mohan Das (retd.)', 'Jayanagar', '3 BHK', 'care', 'They answered the phone ten years later',
+      'A seepage problem appeared long after the builder’s warranty ended. Krish’s team arranged the repair, coordinated with the association and kept me updated until it was fixed.', 2014],
+  ].forEach((t, i) => add.run(...t, i));
+}
 
 function getSecret() {
   if (process.env.SESSION_SECRET) return process.env.SESSION_SECRET;

@@ -13,6 +13,7 @@ const KIND = {
   interior: ['Interior design consultation', 'Share your flat size and style – our designer will call to plan a 3D concept.'], home_loan: ['Home loan assistance', 'We’ll check eligibility and help you compare offers.'],
   legal: ['Legal & registration help', 'Agreement review, title checks and registration support.'], nri: ['NRI desk', 'Video walkthroughs and digital paperwork across time zones.'],
   management: ['Property management', 'Tenant search, rent collection and maintenance.'], callback: ['Request a call back', 'Leave a note – your advisor will call you shortly.'],
+  aftercare: ['Owner care request', 'Already own a Krish home? Tell us what you need – repairs, rental, resale or renovation.'],
 };
 const CONFIGS = ['1 BHK', '2 BHK', '2.5 BHK', '3 BHK', '3.5 BHK', '4 BHK', 'Penthouse', 'Villa / Row House'];
 const BUDGETS = ['Under ₹75 L', '₹75 L – 1 Cr', '₹1 – 1.5 Cr', '₹1.5 – 2.5 Cr', 'Above ₹2.5 Cr'];
@@ -201,7 +202,7 @@ function openAuth(tab = 'signup', reason = '') {
       await loadMe(); closeModal();
       toast(tab === 'signup' ? `Welcome, ${S.me.customer.first_name}! Your advisor will call you shortly. 🎉` : `Welcome back, ${S.me.customer.first_name}!`);
       const next = S.pending; S.pending = null;
-      if (next) need(next.kind, next.project); else location.hash = '#/account';
+      if (next) need(next.kind, next.project, next.note); else location.hash = '#/account';
     } catch (err) {
       formError(e.target, err.message);
       if (err.status === 409) setTimeout(() => openAuth('signin', 'This number already has an account – please sign in.'), 1400);
@@ -215,19 +216,19 @@ async function loadMe() {
 }
 
 // ---------------- requests ----------------
-function need(kind, projectId) {
+function need(kind, projectId, note = '') {
   if (S.staff && !S.me) { toast('You are signed in as a team member – record customer requests in your dashboard.'); return; }
-  if (!S.me) { S.pending = { kind, project: projectId }; openAuth('signup', `Create a free account so your advisor can help with: ${KIND[kind][0].toLowerCase()}. Already registered? Use “Sign in”.`); return; }
+  if (!S.me) { S.pending = { kind, project: projectId, note }; openAuth('signup', `Create a free account so your advisor can help with: ${KIND[kind][0].toLowerCase()}. Already registered? Use “Sign in”.`); return; }
   const [title, sub] = KIND[kind];
   const today = new Date(Date.now() + 86400e3).toISOString().slice(0, 10);
   const pj = S.projects.map((p) => `<option value="${p.id}"${Number(projectId) === p.id ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
   const sheet = openModal(`<h2 id="modalTitle">${esc(title)}</h2><p class="muted small">${esc(sub)}</p><form class="form" id="reqForm" novalidate>
-    ${['property', 'site_visit'].includes(kind) || projectId ? field('project_id', 'Project', `<select name="project_id"><option value="">Any project</option>${pj}</select>`) : ''}
+    ${['property', 'site_visit', 'aftercare'].includes(kind) || projectId ? field('project_id', 'Project', `<select name="project_id"><option value="">Any project</option>${pj}</select>`) : ''}
     ${['property', 'site_visit', 'home_loan'].includes(kind) ? field('configuration', 'Home size', `<select name="configuration">${opts(CONFIGS)}</select>`) : ''}
     ${kind === 'site_visit' ? `<div class="two">${field('visit_date', 'Preferred date', `<input type="date" name="visit_date" min="${today}" value="${today}" required>`)}${field('visit_slot', 'Time', '<select name="visit_slot"><option>Morning</option><option>Afternoon</option><option>Evening</option></select>')}</div>` : ''}
     ${kind === 'interior' ? `<div class="two">${field('area', 'Flat size (sq ft)', '<input name="area" inputmode="numeric" placeholder="e.g. 1450">')}${field('budget', 'Style', '<select name="budget"><option>Essential</option><option selected>Signature</option><option>Luxe</option><option>Not sure yet</option></select>')}</div>` : ''}
     ${kind === 'home_loan' ? field('budget', 'Loan needed', `<select name="budget">${opts(['Up to ₹50 L', '₹50 L – 1 Cr', '₹1 – 2 Cr', 'Above ₹2 Cr'])}</select>`) : ''}
-    ${field('message', 'Anything we should know? (optional)', '<textarea name="message" maxlength="600" placeholder="Preferred floor, facing, move-in date, questions…"></textarea>')}
+    ${field('message', 'Anything we should know? (optional)', `<textarea name="message" maxlength="600" placeholder="Preferred floor, facing, move-in date, questions…">${esc(note)}</textarea>`)}
     <button class="btn gold big" type="submit">Send to my advisor</button></form>`);
   $('#reqForm', sheet).addEventListener('submit', async (e) => {
     e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); const btn = $('button[type=submit]', e.target); btn.disabled = true;
@@ -259,6 +260,7 @@ function renderAccount() {
         <button type="button" data-need="home_loan"><span>🏦</span><b>Home loan</b><small class="muted">Eligibility & offers</small></button>
         <button type="button" data-need="legal"><span>📜</span><b>Legal help</b><small class="muted">Agreement & registration</small></button>
         <button type="button" data-need="management"><span>🔑</span><b>Rent / manage</b><small class="muted">Property management</small></button>
+        <button type="button" data-need="aftercare"><span>🛠️</span><b>Owner care</b><small class="muted">Repairs & renovation</small></button>
         <button type="button" data-need="callback"><span>📞</span><b>Call me back</b><small class="muted">Any question</small></button></div></div>
       <div class="panel reveal"><h3>❤️ Saved homes</h3>${saved.length ? `<div class="saved">${saved.map((p) => { const [c1, c2] = projColors(p); return `<button type="button" data-open="${p.id}" data-c1="${c1}" data-c2="${c2}"><b>${esc(p.name)}</b><small>${p.available} available · ${esc(p.location)}</small></button>`; }).join('')}</div>` : '<p class="muted">Tap 🤍 on any home to save it here.</p>'}</div>
     </div><div>
@@ -302,7 +304,7 @@ document.addEventListener('click', (e) => {
     $('#links').classList.remove('open'); $('#burger').setAttribute('aria-expanded', 'false');
     if (location.hash === '#/account') { location.hash = '#/'; setTimeout(() => $(id)?.scrollIntoView({ behavior: 'smooth' }), 60); } else $(id)?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth' });
   } else if (t.dataset.needGuest) { closeModal(); toast('Please create an account or call our office – we will help you reset your password.'); }
-  else if (t.dataset.need) { closeModal(); need(t.dataset.need, t.dataset.project); }
+  else if (t.dataset.need) { const note = t.dataset.note || ''; closeModal(); need(t.dataset.need, t.dataset.project, note); }
   else if (t.dataset.auth) openAuth(t.dataset.auth);
   else if (t.dataset.open) openProject(t.dataset.open);
   else if (t.dataset.cfg !== undefined) { S.cfg = t.dataset.cfg; renderFilter(); renderProjects(); }
@@ -312,9 +314,86 @@ $('#signinBtn').addEventListener('click', () => (S.me || S.staff ? logout() : op
 $('#accountBtn').addEventListener('click', () => { if (S.staff) location.href = '/staff/#/dashboard'; else if (S.me) location.hash = '#/account'; else openAuth('signup'); });
 $('#burger').addEventListener('click', () => { const open = $('#links').classList.toggle('open'); $('#burger').setAttribute('aria-expanded', String(open)); });
 
+// ---------------- interior gallery ----------------
+function renderGallery() {
+  const grid = $('#galleryGrid'); const rooms = window.KrishRooms || [];
+  setSvg(grid, rooms.map((rm, i) => `<button type="button" class="gal-card reveal" data-room="${i}" aria-label="${esc(rm.name)} – view design">${rm.markup}
+    <span class="cap"><span><b>${esc(rm.name)}</b><small>${esc(rm.room)}</small></span><span class="tier-chip">${esc(rm.tier)}</span></span></button>`).join(''));
+  $$('.gal-card', grid).forEach((c) => { c.addEventListener('click', () => openRoom(Number(c.dataset.room))); tilt(c); });
+  observe(grid);
+}
+function openRoom(i) {
+  const rm = window.KrishRooms[i];
+  const sheet = openModal(`<div class="room-lg"></div><div class="pd-body"><div><span class="chip live">${esc(rm.tier)} package</span><h2 id="modalTitle">${esc(rm.name)}</h2><p class="muted">${esc(rm.blurb)}</p></div>
+    <div><h3>Palette</h3><div class="swatches">${rm.palette.map(([n, c]) => `<span><i data-c="${c}"></i>${esc(n)}</span>`).join('')}</div></div>
+    <div><h3>What’s included</h3><ul class="ticks dark">${rm.materials.map((m) => `<li>${esc(m)}</li>`).join('')}</ul></div>
+    <p class="small muted">Design concept for inspiration – your designer adapts layout, materials and budget to your home.</p>
+    <div class="pd-actions"><button class="btn gold" type="button" data-need="interior" data-note="I like the “${esc(rm.name)}” concept for my ${esc(rm.room.toLowerCase())}.">Get this look</button>
+      <button class="btn soft" type="button" data-room-step="${(i + 1) % window.KrishRooms.length}">Next design →</button></div></div>`, { wide: true });
+  setSvg($('.room-lg', sheet), rm.markup);
+  $$('.swatches i', sheet).forEach((s) => { s.style.background = s.dataset.c; });
+  $('[data-room-step]', sheet).addEventListener('click', (e) => openRoom(Number(e.currentTarget.dataset.roomStep)));
+}
+
+// ---------------- EMI calculator ----------------
+function initEmi() {
+  const f = $('#emiCalc'); if (!f) return;
+  const calc = () => {
+    const price = Number(f.price.value); const downPct = Number(f.down.value); const rate = Number(f.rate.value); const years = Number(f.years.value);
+    const down = Math.round((price * downPct) / 100); const loan = price - down; const m = rate / 1200; const n = years * 12;
+    const emi = Math.round((loan * m * (1 + m) ** n) / ((1 + m) ** n - 1));
+    $('#emiPriceOut').textContent = inrShort(price); $('#emiDownOut').textContent = `${downPct}% · ${inrShort(down)}`;
+    $('#emiRateOut').textContent = `${rate.toFixed(2)}%`; $('#emiYearsOut').textContent = `${years} years`;
+    $('#emiValue').textContent = `${inr(emi)}/mo`; $('#emiLoan').textContent = inrShort(loan); $('#emiDown').textContent = inrShort(down);
+    $('#emiInterest').textContent = inrShort(emi * n - loan);
+    $('#emiIncome').textContent = `Rough guide: lenders usually like your EMIs to stay under about half of your take-home pay – around ${inrShort(emi * 2)} a month or more for this loan.`;
+    $$('input[type=range]', f).forEach((el) => { el.setAttribute('aria-valuetext', el.previousElementSibling?.textContent || el.value); });
+  };
+  f.addEventListener('input', calc); f.addEventListener('submit', (e) => e.preventDefault()); calc();
+}
+
+// ---------------- stories ----------------
+const STORY_KIND = { happy: '😊 Happy home', finance: '💰 Made it affordable', care: '🛠️ Years of care' };
+S.stories = []; S.storyKind = '';
+function renderStories() {
+  const list = S.stories.filter((s) => !S.storyKind || s.kind === S.storyKind);
+  const yearNow = new Date().getFullYear();
+  setSvg($('#storyTrack'), list.map((s, i) => {
+    const since = s.purchase_year ? (s.kind === 'care' ? `Owner for ${yearNow - s.purchase_year} years` : `Home since ${s.purchase_year}`) : '';
+    return `<article class="story ${esc(s.kind)}" style="--i:${Math.min(i, 6)}"><span class="kind">${STORY_KIND[s.kind] || ''}</span>
+      <div class="stars" aria-label="${s.rating} out of 5 stars">${'★'.repeat(s.rating)}${'☆'.repeat(5 - s.rating)}</div>
+      ${s.title ? `<h3>${esc(s.title)}</h3>` : ''}<blockquote>“${esc(s.quote)}”</blockquote>
+      <div class="who"><span class="av">${esc(s.name.replace(/^(the|col\.?|dr\.?|mr\.?|mrs\.?|ms\.?)\s+/i, '')[0] || '★')}</span><div><b>${esc(s.name)}${s.verified ? '<span class="verified-tag">✔ Verified homeowner</span>' : '<span class="illus-tag">Illustrative story</span>'}</b>
+        <small>${[s.place, s.project, since].filter(Boolean).map(esc).join(' · ')}</small></div></div></article>`;
+  }).join('') || '<p class="empty">Stories coming soon.</p>');
+  $('#storyTrack').scrollTo({ left: 0 });
+  const illus = list.some((s) => !s.verified);
+  $('#storyNote').textContent = illus ? 'Stories marked “Illustrative” show the kind of help we offer; names and details are representative.' : '';
+}
+async function loadStories() {
+  try { S.stories = await api('GET', '/c/api/testimonials'); } catch { S.stories = []; }
+  if (!S.stories.length) { $('#stories').classList.add('hidden'); $$('a[href="#stories"]').forEach((a) => a.classList.add('hidden')); return; }
+  renderStories();
+}
+function initStories() {
+  const track = $('#storyTrack');
+  const step = (dir) => { const card = $('.story', track); const w = card ? card.getBoundingClientRect().width + 20 : 400;
+    const atEnd = track.scrollLeft + track.clientWidth >= track.scrollWidth - 8;
+    track.scrollBy({ left: dir > 0 && atEnd ? -track.scrollWidth : dir * w, behavior: reduce ? 'auto' : 'smooth' }); };
+  $('#stPrev').addEventListener('click', () => step(-1)); $('#stNext').addEventListener('click', () => step(1));
+  $('#storyFilter').addEventListener('click', (e) => { const b = e.target.closest('[data-kind]'); if (!b) return;
+    S.storyKind = b.dataset.kind; $$('#storyFilter button').forEach((x) => x.classList.toggle('on', x === b)); renderStories(); });
+  let paused = false; let visible = false;
+  ['pointerenter', 'focusin', 'touchstart'].forEach((ev) => track.addEventListener(ev, () => { paused = true; }, { passive: true }));
+  ['pointerleave', 'focusout'].forEach((ev) => track.addEventListener(ev, () => { paused = false; }));
+  new IntersectionObserver(([e]) => { visible = e.isIntersecting; }).observe(track);
+  if (!reduce) setInterval(() => { if (visible && !paused && !document.hidden && $('#modal').classList.contains('hidden')) step(1); }, 5500);
+}
+
 // ---------------- boot ----------------
 setSvg($('#heroSkyline'), skyline('#f6efe0', '#e8dcc2', { w: 520, h: 420, towers: 5, seed: 3, dark: true }));
+renderGallery(); initEmi(); initStories();
 observe();
 // An old staff-app service worker (from before the staff portal moved to /staff/) must not control the public site.
 if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistrations().then((rs) => rs.filter((r) => new URL(r.scope).pathname === '/').forEach((r) => r.unregister())).catch(() => {});
-Promise.all([loadProjects(), loadMe()]).then(route);
+Promise.all([loadProjects(), loadMe(), loadStories()]).then(route);

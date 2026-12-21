@@ -397,7 +397,7 @@ const NAV = {
   admin: [['#/dashboard', '📊', 'Dashboard'], ['#/leads', '👥', 'Leads'], ['#/flats', '🏢', 'Flats'], ['#/calls', '📞', 'Calls'], ['#/more', '☰', 'More']],
 };
 const EXTRA_NAV = {
-  admin: [['#/projects', '🏗️', 'Projects'], ['#/team', '🧑‍💼', 'Team'], ['#/payments', '💳', 'Payments'], ['#/integrations', '🔌', 'Integrations'], ['#/activity', '🕒', 'Activity'], ['#/settings', '⚙️', 'Settings'], ['#/profile', '👤', 'Profile'], ['/', '🌐', 'Website']],
+  admin: [['#/projects', '🏗️', 'Projects'], ['#/team', '🧑‍💼', 'Team'], ['#/payments', '💳', 'Payments'], ['#/integrations', '🔌', 'Integrations'], ['#/activity', '🕒', 'Activity'], ['#/testimonials', '⭐', 'Testimonials'], ['#/settings', '⚙️', 'Settings'], ['#/profile', '👤', 'Profile'], ['/', '🌐', 'Website']],
   sales: [['#/payments', '💳', 'Payments'], ['#/profile', '👤', 'Profile'], ['/', '🌐', 'Website']],
 };
 
@@ -472,6 +472,7 @@ async function router() {
     else if (p0 === 'projects' && isAdmin) await viewProjects(view);
     else if (p0 === 'team' && isAdmin) await viewTeam(view);
     else if (p0 === 'activity' && isAdmin) await viewActivity(view);
+    else if (p0 === 'testimonials' && isAdmin) await viewTestimonials(view);
     else if (p0 === 'settings' && isAdmin) await viewSettings(view);
     else if (p0 === 'profile') viewProfile(view);
     else view.innerHTML = '<div class="empty">Page not found.</div>';
@@ -1862,6 +1863,44 @@ async function viewTeam(view) {
       onSubmit: async (f) => { await api('DELETE', `/api/users/${u.id}`, f); toast('User deleted'); refresh(); },
     });
   }));
+}
+
+// ================= Testimonials (admin) – shown on the public website =================
+const T_KINDS = [['happy', '😊 Happy home'], ['finance', '💰 Made it affordable (finance help)'], ['care', '🛠️ Long-term after-sales care']];
+async function viewTestimonials(view) {
+  const list = await api('GET', '/api/testimonials');
+  const sample = list.filter((t) => !t.verified && t.published).length;
+  view.innerHTML = `
+    <div class="page-head"><h1>Testimonials</h1><button class="primary" id="add-t">➕ Add story</button></div>
+    <p class="small muted">These appear in “Homeowner stories” on the public website. Only publish real customers’ words with their permission and mark them <b>Real customer</b>.
+      Stories left as <b>Illustrative</b> are labelled “Illustrative story” on the website.</p>
+    ${sample ? `<div class="card"><span class="chip warn">${sample} illustrative stor${sample === 1 ? 'y is' : 'ies are'} live</span> <span class="small muted">Replace them with real customer stories (edit the name, words and tick Real customer), or hide them.</span></div>` : ''}
+    ${list.map((t) => `<div class="card">
+      <div><strong>${esc(t.title || t.name)}</strong> ${t.verified ? '<span class="chip ok">Real customer</span>' : '<span class="chip warn">Illustrative</span>'} ${t.published ? '<span class="chip ok">On website</span>' : '<span class="chip grey">Hidden</span>'}
+        <span class="chip">${esc((T_KINDS.find(([k]) => k === t.kind) || [, t.kind])[1])}</span></div>
+      <p class="small">“${esc(t.quote)}”</p>
+      <div class="small muted">— ${esc(t.name)}${t.place ? `, ${esc(t.place)}` : ''}${t.project ? ` · ${esc(t.project)}` : ''}${t.purchase_year ? ` · bought ${t.purchase_year}` : ''} · ${'★'.repeat(t.rating)}</div>
+      <div class="btn-row"><button class="sm" data-edit="${t.id}">✏️ Edit</button><button class="sm" data-pub="${t.id}">${t.published ? '🙈 Hide' : '👁️ Show'}</button><button class="sm danger" data-del="${t.id}">🗑️ Delete</button></div>
+    </div>`).join('') || '<div class="empty">No stories yet. Add your first happy customer!</div>'}`;
+  const refresh = async () => { await viewTestimonials(view); animateIn(view); };
+  const form = (t = {}) => `
+    <div class="form-grid">${field('name', 'Customer name (as they agree to be shown)', { required: true, value: t.name })}${field('place', 'Area / city', { value: t.place })}
+      ${field('project', 'Home (project / BHK)', { value: t.project })}${field('purchase_year', 'Year they bought', { type: 'number', value: t.purchase_year ?? '', attrs: 'min="1980" max="2100"' })}
+      ${field('kind', 'Story type', { options: T_KINDS, value: t.kind || 'happy' })}${field('rating', 'Rating', { options: [5, 4, 3].map((n) => [n, '★'.repeat(n)]), value: t.rating || 5 })}</div>
+    ${field('title', 'Headline', { value: t.title, hint: 'e.g. “We were ₹6 lakh short of the down payment”' })}
+    ${field('quote', 'Customer’s words', { type: 'textarea', required: true, value: t.quote, attrs: 'rows="5" maxlength="900"' })}
+    <div class="form-grid">${field('verified', 'Is this a real customer?', { options: [['0', 'Illustrative / sample story'], ['1', 'Real customer – permission to publish given']], value: String(t.verified ? 1 : 0) })}
+      ${field('published', 'Show on website?', { options: [['1', 'Yes'], ['0', 'No (hidden)']], value: String(t.published === 0 ? 0 : 1) })}</div>`;
+  const clean = (f) => ({ ...f, verified: f.verified === '1', published: f.published !== '0', rating: Number(f.rating) || 5 });
+  $('#add-t').addEventListener('click', () => openModal({ title: 'Add homeowner story', submitLabel: 'Add', body: form({ verified: 1 }),
+    onSubmit: async (f) => { await api('POST', '/api/testimonials', clean(f)); toast('Story added'); refresh(); } }));
+  const byId = (id) => list.find((t) => t.id === Number(id));
+  $$('[data-edit]', view).forEach((b) => b.addEventListener('click', () => { const t = byId(b.dataset.edit);
+    openModal({ title: 'Edit story', body: form(t), onSubmit: async (f) => { await api('PUT', `/api/testimonials/${t.id}`, clean(f)); toast('Story updated'); refresh(); } }); }));
+  $$('[data-pub]', view).forEach((b) => b.addEventListener('click', async () => { const t = byId(b.dataset.pub);
+    try { await api('PUT', `/api/testimonials/${t.id}`, { published: !t.published }); toast(t.published ? 'Hidden from website' : 'Shown on website'); refresh(); } catch (e) { toast(e.message, true); } }));
+  $$('[data-del]', view).forEach((b) => b.addEventListener('click', async () => { const t = byId(b.dataset.del);
+    if (await confirmModal('Delete story?', `Remove ${t.name}’s story permanently?`, 'Delete')) { await api('DELETE', `/api/testimonials/${t.id}`); toast('Story deleted'); refresh(); } }));
 }
 
 // ================= Activity feed (admin) =================

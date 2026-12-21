@@ -21,9 +21,10 @@
     <nav class="links" id="links" aria-label="Main">
       <a href="#projects" data-scroll>Homes</a>
       <a href="#interiors" data-scroll>Interiors</a>
+      <a href="#finance" data-scroll>Finance</a>
+      <a href="#stories" data-scroll>Stories</a>
+      <a href="#care" data-scroll>Owner care</a>
       <a href="#services" data-scroll>Services</a>
-      <a href="#journey" data-scroll>How it works</a>
-      <a href="#promise" data-scroll>Our promise</a>
     </nav>
     <div class="nav-cta">
       <button class="btn ghost" id="signinBtn" type="button">Sign in</button>
@@ -123,6 +124,11 @@
           <button class="btn gold big reveal" type="button" data-need="interior">Book a design consultation</button>
         </div>
       </div>
+      <div class="wrap gallery">
+        <div class="sec-head"><div><p class="eyebrow reveal">Design gallery</p><h2 class="reveal">Looks our studio loves to create</h2></div>
+          <p class="sec-sub reveal">Tap any concept to see the palette, materials and the package it fits – then ask our designer to adapt it to your floor plan.</p></div>
+        <div class="gal-grid" id="galleryGrid"></div>
+      </div>
     </section>
 
     <section class="services" id="services">
@@ -137,6 +143,64 @@
           <article class="svc reveal" data-need="management" tabindex="0"><i>🔑</i><h3>Property management</h3><p>Tenant search, rent collection, maintenance and handover inspections.</p><span>Enquire →</span></article>
           <article class="svc reveal" data-need="site_visit" tabindex="0"><i>🚗</i><h3>Guided site visits</h3><p>Pick a date and time — your advisor shows you the model flat and the best units.</p><span>Book a visit →</span></article>
         </div>
+      </div>
+    </section>
+
+    <section class="finance" id="finance">
+      <div class="wrap split fin-split">
+        <div>
+          <p class="eyebrow reveal">Dream home, smart finance</p>
+          <h2 class="reveal">Short on cash? <span class="gold-text">Not short on options.</span></h2>
+          <p class="sec-sub reveal">Many of our homeowners didn’t have the full down payment when they first called us. Here is how we help close the gap – honestly, and only with plans you can comfortably carry.</p>
+          <div class="fin-tiles">
+            <article class="reveal"><i>🧮</i><h3>Eligibility first</h3><p>We check what you can borrow before you fall in love with a flat.</p></article>
+            <article class="reveal"><i>👫</i><h3>Co-applicant loans</h3><p>Adding a spouse or parent can raise eligibility and share the EMI.</p></article>
+            <article class="reveal"><i>🏗️</i><h3>Pay as it’s built</h3><p>Construction-linked plans spread payments across the build period.</p></article>
+            <article class="reveal"><i>📂</i><h3>Paperwork for the self-employed</h3><p>We help organise ITRs and statements so lenders say yes.</p></article>
+            <article class="reveal"><i>🏛️</i><h3>Government schemes</h3><p>We check which housing schemes and benefits you may qualify for.</p></article>
+            <article class="reveal"><i>🔑</i><h3>Start smart, upgrade later</h3><p>Begin with a compact home today; we help you sell and upgrade tomorrow.</p></article>
+          </div>
+        </div>
+        <form class="emi reveal" id="emiCalc" aria-label="EMI calculator">
+          <h3>EMI calculator</h3>
+          <label>Home price <output id="emiPriceOut"></output><input type="range" name="price" min="2000000" max="30000000" step="100000" value="9000000"></label>
+          <label>Down payment <output id="emiDownOut"></output><input type="range" name="down" min="10" max="60" step="1" value="20"></label>
+          <label>Interest rate <output id="emiRateOut"></output><input type="range" name="rate" min="6.5" max="12" step="0.05" value="8.5"></label>
+          <label>Loan tenure <output id="emiYearsOut"></output><input type="range" name="years" min="5" max="30" step="1" value="20"></label>
+          <div class="emi-out"><span>Your monthly EMI</span><b id="emiValue">—</b>
+            <div class="emi-split"><div><small>Loan amount</small><strong id="emiLoan">—</strong></div><div><small>Down payment</small><strong id="emiDown">—</strong></div><div><small>Total interest</small><strong id="emiInterest">—</strong></div></div>
+            <p class="small" id="emiIncome"></p></div>
+          <button class="btn gold big" type="button" data-need="home_loan">Check my real eligibility</button>
+          <p class="fine-dark">Illustrative calculation. Actual rates, eligibility and EMI are decided by the lender.</p>
+        </form>
+      </div>
+    </section>
+
+    <section class="stories" id="stories">
+      <div class="wrap">
+        <div class="sec-head"><div><p class="eyebrow reveal">Homeowner stories</p><h2 class="reveal">Homes we helped make <span class="gold-text">possible</span></h2></div>
+          <div class="st-nav reveal"><button class="st-arrow" type="button" id="stPrev" aria-label="Previous story">←</button><button class="st-arrow" type="button" id="stNext" aria-label="Next story">→</button></div></div>
+        <div class="filter reveal" id="storyFilter" role="tablist" aria-label="Filter stories">
+          <button type="button" class="on" data-kind="">All stories</button><button type="button" data-kind="happy">😊 Happy homes</button>
+          <button type="button" data-kind="finance">💰 Made it affordable</button><button type="button" data-kind="care">🛠️ 10+ years of care</button></div>
+        <div class="st-track" id="storyTrack" tabindex="0" aria-label="Homeowner stories"></div>
+        <p class="fine-dark st-note" id="storyNote"></p>
+      </div>
+    </section>
+
+    <section class="care" id="care">
+      <div class="wrap">
+        <div class="sec-head center"><p class="eyebrow reveal">After you move in</p><h2 class="reveal">Still here, <span class="gold-text">ten years later.</span></h2>
+          <p class="sec-sub reveal">Buying the home is only the beginning. Our owner-care desk stays with you for as long as you own it – one number, tracked requests, trusted people.</p></div>
+        <ol class="care-line" id="careLine">
+          <li class="reveal"><b>Day 1</b><h3>Handover &amp; snag check</h3><p>Room-by-room inspection; snags fixed before you move in.</p></li>
+          <li class="reveal"><b>Year 1</b><h3>Defect follow-up</h3><p>We chase warranty fixes with the builder so you don’t have to.</p></li>
+          <li class="reveal"><b>Years 1–5</b><h3>Living &amp; upgrades</h3><p>Repairs, modular add-ons and décor refreshes from our studio.</p></li>
+          <li class="reveal"><b>Years 5–10</b><h3>Rent or resell</h3><p>Tenant search, rent collection, valuation and resale support.</p></li>
+          <li class="reveal"><b>Year 10+</b><h3>Renovate &amp; renew</h3><p>Kitchen and bath makeovers, waterproofing and repainting.</p></li>
+        </ol>
+        <div class="care-pills"><span class="reveal">📞 The same care desk, every year</span><span class="reveal">🧾 Every request tracked to closure</span><span class="reveal">🤝 Trusted vendors at fair rates</span></div>
+        <div class="center-row reveal"><button class="btn gold big" type="button" data-need="aftercare">I own a Krish home – raise a request</button></div>
       </div>
     </section>
 
@@ -187,7 +251,7 @@
     <div class="wrap foot-in">
       <div><a class="brand" href="#/"><svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="110" fill="currentColor"/><path d="M256 96 96 224v192h112V304h96v112h112V224z" fill="#062e27"/><rect x="236" y="196" width="40" height="40" rx="6" fill="#c9a54a"/></svg><span><b>Krish</b> Real Estate</span></a>
         <p>My mission: a home for everyone.<br>Bangalore, Karnataka.</p></div>
-      <div><h4>Explore</h4><a href="#projects" data-scroll>Homes</a><a href="#interiors" data-scroll>Interiors</a><a href="#services" data-scroll>Services</a><a href="#journey" data-scroll>How it works</a></div>
+      <div><h4>Explore</h4><a href="#projects" data-scroll>Homes</a><a href="#interiors" data-scroll>Interiors</a><a href="#finance" data-scroll>Finance &amp; EMI</a><a href="#stories" data-scroll>Stories</a><a href="#care" data-scroll>Owner care</a><a href="#services" data-scroll>Services</a><a href="#journey" data-scroll>How it works</a></div>
       <div><h4>Customers</h4><a href="#" data-auth="signup">Create account</a><a href="#" data-auth="signin">Sign in</a><a href="#" data-need="callback">Request a call back</a></div>
       <div><h4>Team</h4><a href="/staff/" class="staff-link">Team sign-in →</a></div>
     </div>
@@ -196,6 +260,7 @@
 
   <div id="modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle"><div class="sheet" id="sheet"></div></div>
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  <script src="/rooms.js"></script>
   <script src="/site.js"></script>
 </body>
 </html>
