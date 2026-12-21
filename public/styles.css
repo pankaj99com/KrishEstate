@@ -618,3 +618,5 @@ pre.code { background: #0f172a; color: #e2e8f0; border-radius: 12px; padding: .8
 .more-tile span { font-size: 1.8rem; }
 
 .dial-btn { width: 100%; font-size: 1.05rem; min-height: 50px; margin-bottom: .3rem; }
+
+.auth-card .back-site { text-align: center; margin: 1.1rem 0 0; }

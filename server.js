@@ -1965,6 +1965,8 @@ app.post('/c/api/signup', wrap((req, res) => {
   validatePassword(b.password);
   if (b.consent !== true) throw bad('Please agree to be contacted about your enquiry');
   if (db.prepare('SELECT 1 FROM customers WHERE phone = ?').get(phone)) throw new HttpError(409, 'This mobile number is already registered. Please sign in.');
+  const staffPhone = normalizeIndianMobile(b.phone);
+  if (staffPhone && db.prepare('SELECT 1 FROM users WHERE phone = ? AND deleted = 0').get(staffPhone)) throw new HttpError(409, 'This number belongs to a Krish Real Estate team member. Please sign in.');
   const info = db.prepare('INSERT INTO customers (name, phone, email, city, password_hash) VALUES (?, ?, ?, ?, ?)')
     .run(name, phone, email, str(b.city, 60), hashPassword(b.password));
   const c = db.prepare('SELECT * FROM customers WHERE id = ?').get(info.lastInsertRowid);
@@ -1975,11 +1977,27 @@ app.post('/c/api/signup', wrap((req, res) => {
   return { ok: true };
 }));
 
+// Single sign-in on the public site: admin / sales credentials open the staff app, everyone else gets a customer session.
+function currentStaff(req) {
+  const p = unsign(readCookie(req, COOKIE));
+  if (!p || p.t) return null;
+  const u = db.prepare('SELECT * FROM users WHERE id = ? AND deleted = 0').get(p.uid);
+  return u && u.active && u.token_version === p.tv ? u : null;
+}
 app.post('/c/api/login', wrap((req, res) => {
   const b = req.body || {};
   const phone = normalizeLeadPhone(b.phone);
   const key = `c|${req.ip}|${phone || b.phone}`;
   checkRateLimit(key);
+  const staffPhone = normalizeIndianMobile(b.phone);
+  const staff = staffPhone && db.prepare('SELECT * FROM users WHERE phone = ? AND deleted = 0').get(staffPhone);
+  if (staff && verifyPassword(String(b.password || ''), staff.password_hash)) {
+    if (!staff.active) throw new HttpError(403, 'Your account is deactivated. Contact the admin.');
+    loginFailures.delete(key);
+    db.prepare("UPDATE users SET last_login_at = datetime('now') WHERE id = ?").run(staff.id);
+    setSessionCookie(req, res, staff);
+    return { ok: true, staff: true, role: staff.role, redirect: '/staff/#/dashboard' };
+  }
   const c = phone && db.prepare('SELECT * FROM customers WHERE phone = ?').get(phone);
   if (!c || !verifyPassword(String(b.password || ''), c.password_hash)) { recordFailure(key); throw new HttpError(401, 'Incorrect mobile number or password'); }
   loginFailures.delete(key);
@@ -1994,8 +2012,10 @@ app.post('/c/api/logout', (_req, res) => {
 });
 
 app.get('/c/api/me', wrap((req) => {
+  const s = currentStaff(req);
+  const staff = s ? { name: fullName(s), first_name: s.first_name, role: s.role } : null;
   const c = currentCustomer(req);
-  if (!c) return { customer: null };
+  if (!c) return { customer: null, staff };
   const lead = c.lead_id ? db.prepare('SELECT l.*, u.first_name AS adv_first, u.last_name AS adv_last, u.phone AS adv_phone FROM leads l LEFT JOIN users u ON u.id = l.assigned_to WHERE l.id = ?').get(c.lead_id) : null;
   const requests = db.prepare('SELECT r.id, r.kind, r.details, r.created_at, p.name AS project FROM customer_requests r LEFT JOIN projects p ON p.id = r.project_id WHERE r.customer_id = ? ORDER BY r.id DESC LIMIT 50').all(c.id)
     .map((r) => ({ ...r, label: REQUEST_KINDS[r.kind] || r.kind }));

@@ -11,6 +11,11 @@ It has two completely separate parts:
 | `/` | Public / customers | Luxury website (“My mission: a home for everyone”) – live projects & availability, interiors, home loans, legal, NRI & property-management services. Customers **create their own account**, save homes, book site visits and request services, then track their journey, advisor and payment links under **My account**. |
 | `/staff/` | Admin & sales team | The internal sales tracker (dashboard, leads, flats, calls, integrations…). Customers can never reach it – separate login, cookie and API (`/c/api` vs `/api`). |
 
+**One sign-in for everyone:** the **Sign in** button on the public website accepts staff and customer logins. Admin and
+sales credentials open the staff dashboard directly. While signed in, the website shows **Open dashboard**, and the staff
+app has a **🌐 Website** link, so there's no second login. Customers who sign in only ever get **My account**. Staff mobile
+numbers cannot be used to create customer accounts.
+
 **Every customer sign-up and request becomes a lead automatically** (integration *“Customer portal – website sign-ups”*,
 ID `KRE-WEB-…`), is auto-assigned round-robin to a sales person, and the request appears in the lead's timeline.
 Site-visit requests also set the lead's next follow-up. An existing open lead with the same mobile number is reused (no duplicates).

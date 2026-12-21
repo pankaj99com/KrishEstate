@@ -188,13 +188,16 @@ function openAuth(tab = 'signup', reason = '') {
       ${field('phone', 'Mobile number', '<input name="phone" type="tel" inputmode="tel" autocomplete="username" required>')}
       ${field('password', 'Password', '<input name="password" type="password" autocomplete="current-password" required>')}
       <button class="btn gold big" type="submit">Sign in</button>
+      <p class="small muted">One sign-in for everyone – customers open <b>My account</b>; Krish admin &amp; sales team go straight to their dashboard.</p>
       <p class="small muted">Forgot your password? <a href="#" data-need-guest="callback">Ask us to call you</a> and your advisor will help.</p></form>`}`);
   $$('[data-tab]', sheet).forEach((b) => b.addEventListener('click', () => openAuth(b.dataset.tab, reason)));
   $('#authForm', sheet).addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(e.target)); const btn = $('button[type=submit]', e.target); btn.disabled = true;
     try {
-      if (tab === 'signup') await api('POST', '/c/api/signup', { ...f, consent: !!f.consent }); else await api('POST', '/c/api/login', f);
+      let res;
+      if (tab === 'signup') res = await api('POST', '/c/api/signup', { ...f, consent: !!f.consent }); else res = await api('POST', '/c/api/login', f);
+      if (res.staff) { toast('Welcome back! Opening your dashboard…'); location.href = res.redirect; return; }
       await loadMe(); closeModal();
       toast(tab === 'signup' ? `Welcome, ${S.me.customer.first_name}! Your advisor will call you shortly. 🎉` : `Welcome back, ${S.me.customer.first_name}!`);
       const next = S.pending; S.pending = null;
@@ -206,13 +209,14 @@ function openAuth(tab = 'signup', reason = '') {
   });
 }
 async function loadMe() {
-  try { S.me = await api('GET', '/c/api/me'); if (!S.me.customer) S.me = null; } catch { S.me = null; }
-  $('#signinBtn').textContent = S.me ? 'Sign out' : 'Sign in';
-  $('#accountBtn').textContent = S.me ? `My account` : 'Create free account';
+  try { S.me = await api('GET', '/c/api/me'); S.staff = S.me.staff || null; if (!S.me.customer) S.me = null; } catch { S.me = null; S.staff = null; }
+  $('#signinBtn').textContent = S.me || S.staff ? 'Sign out' : 'Sign in';
+  $('#accountBtn').textContent = S.staff ? `Open dashboard` : S.me ? 'My account' : 'Create free account';
 }
 
 // ---------------- requests ----------------
 function need(kind, projectId) {
+  if (S.staff && !S.me) { toast('You are signed in as a team member – record customer requests in your dashboard.'); return; }
   if (!S.me) { S.pending = { kind, project: projectId }; openAuth('signup', `Create a free account so your advisor can help with: ${KIND[kind][0].toLowerCase()}. Already registered? Use “Sign in”.`); return; }
   const [title, sub] = KIND[kind];
   const today = new Date(Date.now() + 86400e3).toISOString().slice(0, 10);
@@ -272,7 +276,11 @@ function renderAccount() {
   });
   observe(v);
 }
-async function logout() { await api('POST', '/c/api/logout', {}).catch(() => {}); S.me = null; await loadMe(); location.hash = '#/'; toast('Signed out. See you soon!'); }
+async function logout() {
+  if (S.staff) await api('POST', '/api/logout', {}).catch(() => {});
+  if (S.me) await api('POST', '/c/api/logout', {}).catch(() => {});
+  S.me = null; S.staff = null; await loadMe(); location.hash = '#/'; toast('Signed out. See you soon!');
+}
 
 // ---------------- routing & events ----------------
 function route() {
@@ -300,8 +308,8 @@ document.addEventListener('click', (e) => {
   else if (t.dataset.cfg !== undefined) { S.cfg = t.dataset.cfg; renderFilter(); renderProjects(); }
 });
 $$('.svc').forEach((s) => s.addEventListener('keydown', (e) => { if (e.key === 'Enter') need(s.dataset.need); }));
-$('#signinBtn').addEventListener('click', () => (S.me ? logout() : openAuth('signin')));
-$('#accountBtn').addEventListener('click', () => (S.me ? (location.hash = '#/account') : openAuth('signup')));
+$('#signinBtn').addEventListener('click', () => (S.me || S.staff ? logout() : openAuth('signin')));
+$('#accountBtn').addEventListener('click', () => { if (S.staff) location.href = '/staff/#/dashboard'; else if (S.me) location.hash = '#/account'; else openAuth('signup'); });
 $('#burger').addEventListener('click', () => { const open = $('#links').classList.toggle('open'); $('#burger').setAttribute('aria-expanded', String(open)); });
 
 // ---------------- boot ----------------

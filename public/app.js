@@ -397,8 +397,8 @@ const NAV = {
   admin: [['#/dashboard', '📊', 'Dashboard'], ['#/leads', '👥', 'Leads'], ['#/flats', '🏢', 'Flats'], ['#/calls', '📞', 'Calls'], ['#/more', '☰', 'More']],
 };
 const EXTRA_NAV = {
-  admin: [['#/projects', '🏗️', 'Projects'], ['#/team', '🧑‍💼', 'Team'], ['#/payments', '💳', 'Payments'], ['#/integrations', '🔌', 'Integrations'], ['#/activity', '🕒', 'Activity'], ['#/settings', '⚙️', 'Settings'], ['#/profile', '👤', 'Profile']],
-  sales: [['#/payments', '💳', 'Payments'], ['#/profile', '👤', 'Profile']],
+  admin: [['#/projects', '🏗️', 'Projects'], ['#/team', '🧑‍💼', 'Team'], ['#/payments', '💳', 'Payments'], ['#/integrations', '🔌', 'Integrations'], ['#/activity', '🕒', 'Activity'], ['#/settings', '⚙️', 'Settings'], ['#/profile', '👤', 'Profile'], ['/', '🌐', 'Website']],
+  sales: [['#/payments', '💳', 'Payments'], ['#/profile', '👤', 'Profile'], ['/', '🌐', 'Website']],
 };
 
 function renderShell() {
@@ -501,7 +501,8 @@ function renderLogin() {
       ${field('phone', 'Mobile number', { type: 'tel', required: true, attrs: 'inputmode="numeric" autocomplete="username" placeholder="10-digit mobile"' })}
       ${field('password', 'Password', { type: 'password', required: true, attrs: 'autocomplete="current-password"' })}
       <button class="primary" type="submit">Sign in →</button>
-    </form>`);
+    </form>
+    <p class="small muted back-site"><a href="/">← Krish Real Estate website</a></p>`);
   $('#login-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const btn = $('button', e.target);
