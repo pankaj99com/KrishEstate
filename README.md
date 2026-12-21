@@ -8,7 +8,7 @@ It has two completely separate parts:
 
 | Address | Who | What |
 |---------|-----|------|
-| `/` | Public / customers | Luxury website (“My mission: a home for everyone”) – live projects & availability, an interior **design gallery** (6 concepts), **finance help + EMI calculator**, **homeowner stories**, **10+ years owner care**, home loans, legal, NRI & property-management services. Customers **create their own account**, save homes, book site visits and request services (including owner-care requests), then track their journey, advisor and payment links under **My account**. |
+| `/` | Public / customers | Luxury website (“My mission: a home for everyone”) – live projects & availability, an interior **design gallery** (6 concepts), **land & plots**, **finance help + EMI calculator**, **homeowner stories**, **10+ years owner care**, home loans, legal, NRI & property-management services. Customers **create their own account**, save homes, book site visits and request services (including owner-care requests), then track their journey, advisor and payment links under **My account**. |
 | `/staff/` | Admin & sales team | The internal sales tracker (dashboard, leads, flats, calls, integrations…). Customers can never reach it – separate login, cookie and API (`/c/api` vs `/api`). |
 
 **One sign-in for everyone:** the **Sign in** button on the public website accepts staff and customer logins. Admin and

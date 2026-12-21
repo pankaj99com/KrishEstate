@@ -13,10 +13,17 @@ const KIND = {
   interior: ['Interior design consultation', 'Just a few simple questions – no measurements or technical details needed. Our designer will call you to plan it together.'], home_loan: ['Home loan assistance', 'We’ll check eligibility and help you compare offers.'],
   legal: ['Legal & registration help', 'Agreement review, title checks and registration support.'], nri: ['NRI desk', 'Video walkthroughs and digital paperwork across time zones.'],
   management: ['Property management', 'Tenant search, rent collection and maintenance.'], callback: ['Request a call back', 'Leave a note – your advisor will call you shortly.'],
+  plot: ['Land / plot purchase', 'Tell us the area, size and budget – we shortlist plots and check the title and approvals with you before you buy.'],
   aftercare: ['Owner care request', 'Already own a Krish home? Tell us what you need – repairs, rental, resale or renovation.'],
 };
 const CONFIGS = ['1 BHK', '2 BHK', '2.5 BHK', '3 BHK', '3.5 BHK', '4 BHK', 'Penthouse', 'Villa / Row House'];
 const BUDGETS = ['Under ₹75 L', '₹75 L – 1 Cr', '₹1 – 1.5 Cr', '₹1.5 – 2.5 Cr', 'Above ₹2.5 Cr'];
+const LOOKING_FOR = [['flat', '🏢 Buy a flat / apartment'], ['villa', '🏡 Buy a villa / independent house'], ['plot', '🌳 Buy land / plot'], ['interior', '🛋️ Interior design'],
+  ['loan', '🏦 Home loan help'], ['rent', '🔑 Rent out / manage my property'], ['exploring', '👀 Just exploring']];
+const PLOT_SIZES = ['30×40 (1,200 sq ft)', '30×50 (1,500 sq ft)', '40×60 (2,400 sq ft)', '50×80 (4,000 sq ft)', 'Larger / farm land', 'Not sure yet'];
+const PLOT_BUDGETS = ['Under ₹30 L', '₹30 – 60 L', '₹60 L – 1 Cr', '₹1 – 2 Cr', 'Above ₹2 Cr'];
+const INTERIOR_BUDGETS = ['Under ₹3 L', '₹3 – 6 L', '₹6 – 12 L', '₹12 – 25 L', 'Above ₹25 L', 'Not sure yet'];
+const HOME_TYPES = [...CONFIGS, 'Plot / land'];
 const S = { projects: [], me: null, cfg: '', pending: null, saved: new Set(JSON.parse(localStorage.getItem('krish_saved') || '[]')) };
 
 async function api(method, url, body) {
@@ -174,14 +181,22 @@ function formError(form, msg) { let e = $('.err', form); if (!e) { e = document.
 
 // ---------------- auth ----------------
 function openAuth(tab = 'signup', reason = '') {
+  const pk = S.pending?.kind || S.pending?.draft?.kind;
+  const lookingDefault = { interior: 'interior', plot: 'plot', property: 'flat', site_visit: 'flat', home_loan: 'loan', management: 'rent' }[pk] || '';
   const sheet = openModal(`<h2 id="modalTitle">${tab === 'signup' ? 'Create your free account' : 'Welcome back'}</h2>
     <p class="muted small">${esc(reason || 'Save homes, book site visits, plan interiors and track every step with your personal advisor.')}</p>
     <div class="tabs" role="tablist"><button type="button" class="${tab === 'signup' ? 'on' : ''}" data-tab="signup">Create account</button><button type="button" class="${tab === 'signin' ? 'on' : ''}" data-tab="signin">Sign in</button></div>
     ${tab === 'signup' ? `<form class="form" id="authForm" novalidate>
       ${field('name', 'Full name', '<input name="name" autocomplete="name" required maxlength="120">')}
       <div class="two">${field('phone', 'Mobile number', '<input name="phone" type="tel" inputmode="tel" autocomplete="tel" required placeholder="10-digit or +country code">')}${field('email', 'Email (optional)', '<input name="email" type="email" autocomplete="email">')}</div>
-      <div class="two">${field('configuration', 'Looking for', `<select name="configuration">${opts(CONFIGS)}</select>`)}${field('budget', 'Budget', `<select name="budget">${opts(BUDGETS)}</select>`)}</div>
-      <div class="two">${field('project', 'Preferred project', `<select name="project">${opts(S.projects.map((p) => p.name), '', 'Any')}</select>`)}${field('city', 'You live in', '<input name="city" placeholder="e.g. Bangalore, Dubai">')}</div>
+      ${field('looking_for', 'I’m looking for', `<select name="looking_for"><option value="">Select…</option>${LOOKING_FOR.map(([v, l]) => `<option value="${v}"${v === lookingDefault ? ' selected' : ''}>${l}</option>`).join('')}</select>`)}
+      <div class="two lf" data-for="flat">${field('configuration', 'Home type', `<select name="configuration">${opts(HOME_TYPES)}</select>`)}${field('budget', 'Budget', `<select name="budget">${opts(BUDGETS)}</select>`)}</div>
+      <div class="two lf" data-for="villa">${field('budget', 'Budget', `<select name="budget">${opts(['Under ₹1.5 Cr', '₹1.5 – 3 Cr', '₹3 – 5 Cr', 'Above ₹5 Cr'])}</select>`)}${field('location', 'Preferred area (optional)', '<input name="location" maxlength="120" placeholder="e.g. Sarjapur Road">')}</div>
+      <div class="lf" data-for="plot"><div class="two">${field('plot_size', 'Plot size', `<select name="plot_size">${opts(PLOT_SIZES)}</select>`)}${field('budget', 'Budget', `<select name="budget">${opts(PLOT_BUDGETS)}</select>`)}</div>
+        ${field('location', 'Preferred area', '<input name="location" maxlength="120" placeholder="e.g. Devanahalli, Hoskote, Kanakapura Road">')}</div>
+      <div class="two lf" data-for="interior">${field('location', 'Where is the home?', '<input name="location" maxlength="120" placeholder="e.g. HSR Layout, Bangalore">')}${field('budget', 'Rough budget', `<select name="budget">${opts(INTERIOR_BUDGETS)}</select>`)}</div>
+      <div class="lf" data-for="flat villa">${field('project', 'Preferred project', `<select name="project">${opts(S.projects.map((p) => p.name), '', 'Any')}</select>`)}</div>
+      ${field('city', 'You live in', '<input name="city" placeholder="e.g. Bangalore, Dubai">')}
       ${field('password', 'Create a password', '<input name="password" type="password" autocomplete="new-password" minlength="8" required placeholder="At least 8 characters">')}
       <label class="check"><input type="checkbox" name="consent" required> I agree to be contacted by Krish Real Estate by phone, WhatsApp or email about my enquiry.</label>
       <button class="btn gold big" type="submit">Create my account</button></form>`
@@ -192,6 +207,10 @@ function openAuth(tab = 'signup', reason = '') {
       <p class="small muted">One sign-in for everyone – customers open <b>My account</b>; Krish admin &amp; sales team go straight to their dashboard.</p>
       <p class="small muted">Forgot your password? <a href="#" data-need-guest="callback">Ask us to call you</a> and your advisor will help.</p></form>`}`);
   $$('[data-tab]', sheet).forEach((b) => b.addEventListener('click', () => openAuth(b.dataset.tab, reason)));
+  // Show only the questions that match "I'm looking for"; hidden ones are disabled so they are not submitted.
+  const lfSel = $('select[name=looking_for]', sheet);
+  const syncLf = () => $$('.lf', sheet).forEach((s) => { const on = s.dataset.for.split(' ').includes(lfSel.value); s.classList.toggle('hidden', !on); $$('input, select', s).forEach((i) => { i.disabled = !on; }); });
+  if (lfSel) { lfSel.addEventListener('change', syncLf); syncLf(); }
   $('#authForm', sheet).addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(e.target)); const btn = $('button[type=submit]', e.target); btn.disabled = true;
@@ -202,7 +221,10 @@ function openAuth(tab = 'signup', reason = '') {
       await loadMe(); closeModal();
       toast(tab === 'signup' ? `Welcome, ${S.me.customer.first_name}! Your advisor will call you shortly. 🎉` : `Welcome back, ${S.me.customer.first_name}!`);
       const next = S.pending; S.pending = null;
-      if (next) need(next.kind, next.project, next.note); else location.hash = '#/account';
+      if (next?.draft) {
+        try { await api('POST', '/c/api/requests', next.draft); toast(`Welcome back, ${S.me.customer.first_name}! Your request has been sent ✅`); } catch (err2) { toast(err2.message, true); }
+        await loadMe();
+      } else if (next) need(next.kind, next.project, next.note); else location.hash = '#/account';
     } catch (err) {
       formError(e.target, err.message);
       if (err.status === 409) setTimeout(() => openAuth('signin', 'This number already has an account – please sign in.'), 1400);
@@ -234,20 +256,36 @@ function interiorFields(projectId) {
       ${field('timeline', 'When do you need it?', `<select name="timeline">${opts(['As soon as possible', 'In 1–3 months', 'In 3–6 months', 'Just exploring'], '', 'Select…')}</select>`)}</div></div>`;
 }
 
+function plotFields() {
+  return `<div class="q"><b>Where &amp; how big?</b>
+      ${field('location', 'Preferred area', '<input name="location" required maxlength="120" placeholder="e.g. Devanahalli, Hoskote, Kanakapura Road">')}
+      <div class="two">${field('plot_size', 'Plot size', `<select name="plot_size">${opts(PLOT_SIZES)}</select>`)}${field('budget', 'Budget', `<select name="budget">${opts(PLOT_BUDGETS)}</select>`)}</div></div>
+    <div class="q"><b>What is it for?</b>${pick('purpose', [['Build my own home', '🏡'], ['Investment', '📈'], ['Farm / weekend land', '🌾']], 'radio', 'Build my own home')}</div>`;
+}
+
 function need(kind, projectId, note = '') {
   if (S.staff && !S.me) { toast('You are signed in as a team member – record customer requests in your dashboard.'); return; }
-  if (!S.me) { S.pending = { kind, project: projectId, note }; openAuth('signup', `Create a free account so your advisor can help with: ${KIND[kind][0].toLowerCase()}. Already registered? Use “Sign in”.`); return; }
+  // Guests fill in the service form itself; a short "Your details" block creates their account on submit.
+  const guest = !S.me;
   const [title, sub] = KIND[kind];
   const today = new Date(Date.now() + 86400e3).toISOString().slice(0, 10);
   const pj = S.projects.map((p) => `<option value="${p.id}"${Number(projectId) === p.id ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
   const sheet = openModal(`<h2 id="modalTitle">${esc(title)}</h2><p class="muted small">${esc(sub)}</p><form class="form" id="reqForm" novalidate>
     ${kind !== 'interior' && (['property', 'site_visit', 'aftercare'].includes(kind) || projectId) ? field('project_id', 'Project', `<select name="project_id"><option value="">Any project</option>${pj}</select>`) : ''}
-    ${['property', 'site_visit', 'home_loan'].includes(kind) ? field('configuration', 'Home size', `<select name="configuration">${opts(CONFIGS)}</select>`) : ''}
+    ${['property', 'site_visit', 'home_loan'].includes(kind) ? field('configuration', 'Home type', `<select name="configuration">${opts(HOME_TYPES)}</select>`) : ''}
     ${kind === 'site_visit' ? `<div class="two">${field('visit_date', 'Preferred date', `<input type="date" name="visit_date" min="${today}" value="${today}" required>`)}${field('visit_slot', 'Time', '<select name="visit_slot"><option>Morning</option><option>Afternoon</option><option>Evening</option></select>')}</div>` : ''}
     ${kind === 'interior' ? interiorFields(projectId) : ''}
+    ${kind === 'plot' ? plotFields() : ''}
     ${kind === 'home_loan' ? field('budget', 'Loan needed', `<select name="budget">${opts(['Up to ₹50 L', '₹50 L – 1 Cr', '₹1 – 2 Cr', 'Above ₹2 Cr'])}</select>`) : ''}
-    ${field('message', kind === 'interior' ? 'Anything else? (optional)' : 'Anything we should know? (optional)', `<textarea name="message" maxlength="600" placeholder="${kind === 'interior' ? 'Colours you love, things to keep, family needs…' : 'Preferred floor, facing, move-in date, questions…'}">${esc(note)}</textarea>`)}
+    ${field('message', kind === 'interior' ? 'Anything else? (optional)' : 'Anything we should know? (optional)', `<textarea name="message" maxlength="600" placeholder="${kind === 'interior' ? 'Colours you love, things to keep, family needs…' : kind === 'plot' ? 'Corner plot, road width, approvals you need, questions…' : 'Preferred floor, facing, move-in date, questions…'}">${esc(note)}</textarea>`)}
+    ${guest ? `<div class="q"><b>${kind === 'interior' ? '6. ' : ''}Your details</b>
+      <div class="two">${field('name', 'Full name', '<input name="name" autocomplete="name" required maxlength="120">')}${field('phone', 'Mobile number', '<input name="phone" type="tel" inputmode="tel" autocomplete="tel" required placeholder="10-digit or +country code">')}</div>
+      <div class="two">${field('email', 'Email (optional)', '<input name="email" type="email" autocomplete="email">')}${field('password', 'Create a password', '<input name="password" type="password" autocomplete="new-password" minlength="8" required placeholder="At least 8 characters">')}</div>
+      <label class="check"><input type="checkbox" name="consent" required> I agree to be contacted by Krish Real Estate by phone, WhatsApp or email about my enquiry.</label>
+      <p class="small muted">This creates your free account so you can track the request. Already registered? <a href="#" id="reqSignin">Sign in</a></p></div>` : ''}
     <button class="btn gold big" type="submit">${kind === 'interior' ? 'Request my free design call' : 'Send to my advisor'}</button></form>`);
+  if (guest) $('#reqSignin', sheet).addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); S.pending = { kind, project: projectId, note }; openAuth('signin', 'Sign in and we’ll take you back to your request.'); });
+  if (kind === 'plot') sheet.classList.add('roomy');
   if (kind === 'interior') {
     sheet.classList.add('roomy');
     const pSel = $('select[name=project_id]', sheet); const loc = $('input[name=location]', sheet);
@@ -266,10 +304,23 @@ function need(kind, projectId, note = '') {
       if (!String(f.location || '').trim()) { formError(e.target, 'Please tell us where the property is.'); btn.disabled = false; $('input[name=location]', e.target).focus(); return; }
       if (!f.rooms.length) { formError(e.target, 'Pick at least one room (or “Full home”).'); btn.disabled = false; return; }
     }
+    if (kind === 'plot' && !String(f.location || '').trim()) { formError(e.target, 'Tell us which area you would like the plot in.'); btn.disabled = false; $('input[name=location]', e.target).focus(); return; }
+    const { name, phone, email, password, consent, ...rest } = f;
+    const payload = { ...rest, kind, project_id: f.project_id || projectId || undefined };
     try {
-      await api('POST', '/c/api/requests', { ...f, kind, project_id: f.project_id || projectId || undefined });
-      closeModal(); toast('Request sent ✅ Your advisor will contact you soon.'); await loadMe(); if (!$('#account').classList.contains('hidden')) renderAccount();
-    } catch (err) { if (err.status === 401) { S.me = null; need(kind, projectId); } else formError(e.target, err.message); } finally { btn.disabled = false; }
+      if (guest) {
+        try {
+          await api('POST', '/c/api/signup', { name, phone, email, password, consent: !!consent, looking_for: { interior: 'interior', plot: 'plot', property: 'flat', site_visit: 'flat', home_loan: 'loan', management: 'rent' }[kind] || '' });
+        } catch (err) {
+          if (err.status === 409) { S.pending = { draft: payload }; formError(e.target, err.message); setTimeout(() => openAuth('signin', 'This number already has an account – sign in and we’ll send your request straight away.'), 1400); return; }
+          throw err;
+        }
+      }
+      await api('POST', '/c/api/requests', payload);
+      if (guest) await loadMe();
+      closeModal(); toast(guest ? `Welcome, ${S.me?.customer.first_name || ''}! Request sent ✅ Your advisor will call you soon.` : 'Request sent ✅ Your advisor will contact you soon.');
+      await loadMe(); if (!$('#account').classList.contains('hidden')) renderAccount();
+    } catch (err) { if (err.status === 401 && !guest) { S.me = null; need(kind, projectId, note); } else formError(e.target, err.message); } finally { btn.disabled = false; }
   });
 }
 
@@ -295,6 +346,7 @@ function renderAccount() {
         <button type="button" data-need="legal"><span>📜</span><b>Legal help</b><small class="muted">Agreement & registration</small></button>
         <button type="button" data-need="management"><span>🔑</span><b>Rent / manage</b><small class="muted">Property management</small></button>
         <button type="button" data-need="aftercare"><span>🛠️</span><b>Owner care</b><small class="muted">Repairs & renovation</small></button>
+        <button type="button" data-need="plot"><span>🌳</span><b>Land / plot</b><small class="muted">Find a plot</small></button>
         <button type="button" data-need="callback"><span>📞</span><b>Call me back</b><small class="muted">Any question</small></button></div></div>
       <div class="panel reveal"><h3>❤️ Saved homes</h3>${saved.length ? `<div class="saved">${saved.map((p) => { const [c1, c2] = projColors(p); return `<button type="button" data-open="${p.id}" data-c1="${c1}" data-c2="${c2}"><b>${esc(p.name)}</b><small>${p.available} available · ${esc(p.location)}</small></button>`; }).join('')}</div>` : '<p class="muted">Tap 🤍 on any home to save it here.</p>'}</div>
     </div><div>

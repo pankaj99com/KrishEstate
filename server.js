@@ -27,7 +27,7 @@ const OPTIONS = {
   nationalities: ['Indian', 'NRI (Indian citizen abroad)', 'OCI / PIO', 'Foreign National'],
   occupations: ['Salaried - IT/ITES', 'Salaried - Non-IT', 'Business Owner', 'Self-employed Professional', 'Government Employee', 'Retired', 'Homemaker', 'Other'],
   sources: ['99acres', 'MagicBricks', 'Housing.com', 'NoBroker', 'Facebook Ads', 'Instagram Ads', 'Facebook / Instagram Ads', 'Google Ads', 'Company Website', 'Walk-in', 'Referral', 'Channel Partner / Broker', 'Hoarding / Print', 'Property Expo', 'Other'],
-  configurations: ['1 BHK', '2 BHK', '2.5 BHK', '3 BHK', '3.5 BHK', '4 BHK', 'Penthouse', 'Villa / Row House'],
+  configurations: ['1 BHK', '2 BHK', '2.5 BHK', '3 BHK', '3.5 BHK', '4 BHK', 'Penthouse', 'Villa / Row House', 'Plot / Land'],
   purposes: ['Self use', 'Investment', 'Both'],
   timelines: ['Immediate (0-1 month)', '1-3 months', '3-6 months', '6-12 months', 'Just exploring'],
   homeLoan: ['Yes - pre-approved', 'Yes - required', 'No'],
@@ -1277,6 +1277,17 @@ const matchProject = (name) => {
   return all.find((p) => p.toLowerCase() === n) || all.find((p) => n.includes(p.toLowerCase().split(' - ')[0]) || p.toLowerCase().includes(n)) || '';
 };
 const matchConfig = (c) => OPTIONS.configurations.find((x) => c && c.replace(/\s/g, '').toLowerCase().startsWith(x.replace(/\s/g, '').toLowerCase())) || '';
+// Converts budgets like 8500000, "₹75 L – 1 Cr", "Under ₹30 L" or "1.2 crore" to rupees (upper end of a range); null if unclear.
+const BUDGET_UNITS = { cr: 1e7, crore: 1e7, crores: 1e7, l: 1e5, lac: 1e5, lacs: 1e5, lakh: 1e5, lakhs: 1e5, k: 1e3 };
+function parseBudget(v) {
+  if (v === null || v === undefined || v === '') return null;
+  if (typeof v === 'number') return Number.isFinite(v) && v > 0 ? Math.round(v) : null;
+  const toks = [...String(v).replace(/,/g, '').matchAll(/(\d+(?:\.\d+)?)\s*(crores?|cr|lakhs?|lacs?|lac|l|k)?\b/gi)].map((m) => ({ n: Number(m[1]), u: m[2] && BUDGET_UNITS[m[2].toLowerCase()] }));
+  if (!toks.length) return null;
+  for (let i = toks.length - 2; i >= 0; i--) if (!toks[i].u) toks[i].u = toks[i + 1].u; // "₹30 – 60 L" → both lakh
+  const vals = toks.map((t) => t.n * (t.u || 1)).filter((x) => x > 0);
+  return vals.length ? Math.round(Math.max(...vals)) : null;
+}
 
 // Creates (or matches) a lead coming from an external channel. Returns { lead, status }.
 function ingestLead(integ, d, { kind = 'lead', payload, label } = {}) {
@@ -1291,7 +1302,7 @@ function ingestLead(integ, d, { kind = 'lead', payload, label } = {}) {
   }
   const assignee = pickAssignee(integ);
   const platform = PLATFORMS[integ?.platform] || PLATFORMS.website;
-  const budget = d.budget ? Math.round(Number(String(d.budget).replace(/[^\d.]/g, ''))) || null : null;
+  const budget = parseBudget(d.budget);
   const id = transaction(() => {
     const info = db.prepare(`INSERT INTO leads (full_name, phone, email, lead_source, project, configuration, budget, notes, city, assigned_to, created_by,
         integration_id, campaign, external_ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`)
@@ -1932,8 +1943,10 @@ const CUST_SESSION_DAYS = 30;
 const PORTAL_INTEGRATION = 'Customer portal – website sign-ups';
 const REQUEST_KINDS = {
   property: 'Interested in a property', site_visit: 'Site visit request', interior: 'Interior design consultation', home_loan: 'Home loan assistance',
-  legal: 'Legal & registration help', nri: 'NRI desk', management: 'Property management / rental', callback: 'Call-back request', aftercare: 'After-sales care (existing owner)',
+  legal: 'Legal & registration help', nri: 'NRI desk', management: 'Property management / rental', callback: 'Call-back request', aftercare: 'After-sales care (existing owner)', plot: 'Land / plot purchase',
 };
+const LOOKING_FOR = { flat: 'Buy a flat / apartment', villa: 'Buy a villa / independent house', plot: 'Buy land / plot', interior: 'Interior design',
+  loan: 'Home loan help', rent: 'Rent out / manage my property', exploring: 'Just exploring' };
 const FRIENDLY_STAGE = { registered: 'Request received', onboarded: 'Advisor assigned', project_explained: 'Exploring options', floor_plan: 'Exploring options',
   pricing: 'Pricing shared', site_visit: 'Site visit done', negotiation: 'Finalising your home', booked: 'Home booked 🎉' };
 
@@ -2016,9 +2029,14 @@ app.post('/c/api/signup', wrap((req, res) => {
   const info = db.prepare('INSERT INTO customers (name, phone, email, city, password_hash) VALUES (?, ?, ?, ?, ?)')
     .run(name, phone, email, str(b.city, 60), hashPassword(b.password));
   const c = db.prepare('SELECT * FROM customers WHERE id = ?').get(info.lastInsertRowid);
-  const looking = [b.configuration && str(b.configuration, 30), b.budget && `budget ${str(b.budget, 40)}`, b.project && str(b.project, 80)].filter(Boolean).join(', ');
-  customerToLead(c, { project: str(b.project, 80), configuration: str(b.configuration, 30), budget: str(b.budget, 40),
-    message: `Created a customer account on the website${looking ? ` · looking for ${looking}` : ''}${b.message ? ` — "${str(b.message, 300)}"` : ''}`, campaign: 'Website sign-up' });
+  const lf = LOOKING_FOR[b.looking_for] || '';
+  const sizeOrType = b.looking_for === 'plot' ? (b.plot_size ? `Plot / land – ${str(b.plot_size, 40)}` : 'Plot / land')
+    : b.looking_for === 'villa' ? 'Villa / Row House' : b.looking_for === 'flat' || !lf ? str(b.configuration, 30) : '';
+  const isProperty = !lf || ['flat', 'villa', 'plot'].includes(b.looking_for);
+  const looking = [lf, isProperty && sizeOrType, b.budget && `budget ${str(b.budget, 40)}`, isProperty && b.project && str(b.project, 80),
+    b.location && `${b.looking_for === 'plot' ? 'in' : 'at'} ${str(b.location, 120)}`].filter(Boolean).join(', ');
+  customerToLead(c, { ...(isProperty ? { project: str(b.project, 80), configuration: str(sizeOrType, 30), budget: str(b.budget, 40) } : {}),
+    message: `Created a customer account on the website${looking ? ` · looking for ${looking}` : ''}${b.message ? ` — "${str(b.message, 300)}"` : ''}`, campaign: lf ? `Website sign-up – ${lf}` : 'Website sign-up' });
   setCustCookie(req, res, c);
   return { ok: true };
 }));
@@ -2092,19 +2110,26 @@ app.post('/c/api/requests', custAuth, wrap((req) => {
     if (Number.isNaN(d.getTime()) || d < new Date(Date.now() - 86400e3) || d > new Date(Date.now() + 120 * 86400e3)) throw bad('Choose a date within the next few months');
     when = `${d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' })}${b.visit_slot ? `, ${str(b.visit_slot, 20)}` : ''}`;
   }
-  let interior = [];
+  let svcParts = [];
   if (b.kind === 'interior') {
     const location = str(b.location, 120);
     if (location.length < 2) throw bad('Please tell us where the property is');
     const rooms = (Array.isArray(b.rooms) ? b.rooms : [b.rooms]).filter(Boolean).slice(0, 10).map((r) => str(r, 30));
-    interior = [`at ${location}`, project && `Krish home: ${project.name}`, b.home_type && str(b.home_type, 40), b.home_status && str(b.home_status, 60),
+    svcParts = [`at ${location}`, project && `Krish home: ${project.name}`, b.home_type && str(b.home_type, 40), b.home_status && str(b.home_status, 60),
       rooms.length && `rooms: ${rooms.join(', ')}`, b.style && `style: ${str(b.style, 40)}`, b.budget && `budget ${str(b.budget, 40)}`, b.timeline && `timing: ${str(b.timeline, 40)}`].filter(Boolean);
   }
-  const parts = b.kind === 'interior' ? [REQUEST_KINDS[b.kind], ...interior]
+  if (b.kind === 'plot') {
+    const location = str(b.location, 120);
+    if (location.length < 2) throw bad('Tell us which area you would like the plot in');
+    svcParts = [`in ${location}`, b.plot_size && `size ${str(b.plot_size, 40)}`, b.purpose && `for ${str(b.purpose, 40)}`, b.budget && `budget ${str(b.budget, 40)}`].filter(Boolean);
+  }
+  const parts = ['interior', 'plot'].includes(b.kind) ? [REQUEST_KINDS[b.kind], ...svcParts]
     : [REQUEST_KINDS[b.kind], project && project.name, b.configuration && str(b.configuration, 30), when && `visit ${when}`, b.budget && `budget ${str(b.budget, 40)}`, b.area && `${str(b.area, 20)} sq ft`].filter(Boolean);
   const details = `${parts.slice(1).join(' · ')}${b.message ? `${parts.length > 1 ? ' — ' : ''}${str(b.message, 600)}` : ''}`;
   // Interior answers (budget, home type) describe the décor job, so they are kept in the note rather than the lead's property fields.
-  const leadFields = b.kind === 'interior' ? {} : { project: project?.name || '', configuration: str(b.configuration, 30), budget: str(b.budget, 40) };
+  const leadFields = b.kind === 'interior' ? {}
+    : b.kind === 'plot' ? { configuration: str(`Plot / land${b.plot_size ? ` – ${b.plot_size}` : ''}`, 30), budget: str(b.budget, 40) }
+      : { project: project?.name || '', configuration: str(b.configuration, 30), budget: str(b.budget, 40) };
   const lead = customerToLead(c, { ...leadFields,
     message: `🌐 ${parts.join(' · ')}${b.message ? ` — "${str(b.message, 600)}"` : ''}`, campaign: REQUEST_KINDS[b.kind] });
   if (b.kind === 'site_visit' && lead.status === 'open') {

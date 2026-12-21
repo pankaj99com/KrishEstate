@@ -330,7 +330,7 @@ table.units td { padding: .65rem .5rem; border-top: 1px solid var(--line); }
 .saved button:hover { transform: translateY(-4px); }
 
 /* ---------- toast ---------- */
-.toast { position: fixed; left: 50%; bottom: 1.5rem; transform: translateX(-50%); background: var(--em); color: #fff; padding: .85rem 1.3rem; border-radius: 16px; z-index: 200; font-weight: 600; box-shadow: 0 20px 40px -18px rgba(0, 0, 0, .6); animation: toastIn .4s var(--e); max-width: 92vw; }
+.toast { position: fixed; left: 50%; bottom: 1.5rem; transform: translateX(-50%); background: var(--em); color: #fff; padding: .85rem 1.3rem; border-radius: 16px; z-index: 200; font-weight: 600; box-shadow: 0 20px 40px -18px rgba(0, 0, 0, .6); animation: toastIn .4s var(--e); max-width: 92vw; pointer-events: none; }
 .toast.bad { background: #b42318; }
 @keyframes toastIn { from { opacity: 0; transform: translate(-50%, 20px); } }
 
@@ -454,4 +454,4 @@ table.units td { padding: .65rem .5rem; border-top: 1px solid var(--line); }
 .pick span { display: inline-block; padding: .5rem .9rem; border-radius: 999px; border: 1.5px solid #d9cfb9; background: var(--ivory); color: var(--ink); font-weight: 600; font-size: .9rem; transition: background .2s, border-color .2s, color .2s, transform .2s var(--e); }
 .pick label:hover span { border-color: var(--gold); }
 .pick input:checked + span { background: var(--em); border-color: var(--em); color: #fff; transform: scale(1.03); }
-.pick input:focus-visible + span { box-shadow: 0 0 0 4px rgba(201, 165, 74, .3); }
+.pick input:focus-visible + span { box-shadow: 0 0 0 4px rgba(201, 165, 74, .3); }@media (min-width: 1100px) { .svc-grid { grid-template-columns: repeat(4, 1fr); } .svc { padding: 1.5rem; } }
