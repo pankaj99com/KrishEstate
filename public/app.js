@@ -72,7 +72,7 @@ const stageIdx = (k) => state.meta.stages.findIndex((s) => s.key === k);
 const activityLabel = (t) => ({
   call: '📞 Call', whatsapp: '💬 WhatsApp/SMS', meeting: '🤝 Meeting', site_visit: '🏗️ Site visit', email: '✉️ Email', note: '📝 Note',
   created: '🆕 Registered', stage_change: '➡️ Stage moved', follow_up: '⏰ Follow-up set', updated: '✏️ Details edited',
-  won: '🎉 Booked', lost: '❌ Lost', reassigned: '🔁 Reassigned', reopened: '↩️ Reopened', unit_hold: '🪑 Flat on hold', unit_release: '🔓 Hold released',
+  won: '🎉 Booked', lost: '❌ Lost', reassigned: '🔁 Reassigned', reopened: '↩️ Reopened', unit_hold: '🏢 Flat on hold', unit_release: '🔓 Hold released',
   enquiry: '🔁 Enquired again', payment: '💳 Payment', missed_call: '📵 Missed call',
 }[t] || t);
 const toLocalInput = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
@@ -393,11 +393,11 @@ const skeleton = () => `<div class="sk-grid">${'<div class="skeleton sk-kpi"></d
 
 // ================= Layout =================
 const NAV = {
-  sales: [['#/home', '🏠', 'Home'], ['#/leads', '👥', 'My Leads'], ['#/flats', '🪑', 'Flats'], ['#/calls', '📞', 'Calls'], ['#/leads/new', '➕', 'Register']],
-  admin: [['#/dashboard', '📊', 'Dashboard'], ['#/leads', '👥', 'Leads'], ['#/flats', '🪑', 'Flats'], ['#/calls', '📞', 'Calls'], ['#/more', '☰', 'More']],
+  sales: [['#/home', '🏠', 'Home'], ['#/leads', '👥', 'My Leads'], ['#/flats', '🏢', 'Flats'], ['#/calls', '📞', 'Calls'], ['#/leads/new', '➕', 'Register']],
+  admin: [['#/dashboard', '📊', 'Dashboard'], ['#/leads', '👥', 'Leads'], ['#/flats', '🏢', 'Flats'], ['#/calls', '📞', 'Calls'], ['#/more', '☰', 'More']],
 };
 const EXTRA_NAV = {
-  admin: [['#/projects', '🏢', 'Projects'], ['#/team', '🧑‍💼', 'Team'], ['#/payments', '💳', 'Payments'], ['#/integrations', '🔌', 'Integrations'], ['#/activity', '🕒', 'Activity'], ['#/settings', '⚙️', 'Settings'], ['#/profile', '👤', 'Profile']],
+  admin: [['#/projects', '🏗️', 'Projects'], ['#/team', '🧑‍💼', 'Team'], ['#/payments', '💳', 'Payments'], ['#/integrations', '🔌', 'Integrations'], ['#/activity', '🕒', 'Activity'], ['#/settings', '⚙️', 'Settings'], ['#/profile', '👤', 'Profile']],
   sales: [['#/payments', '💳', 'Payments'], ['#/profile', '👤', 'Profile']],
 };
 
@@ -952,7 +952,7 @@ function dashboardBody(d, { project = null, agent = '' } = {}) {
 
     ${earningsCard(d.earnings, { project })}
 
-    ${showProjects ? `<div class="card"><div class="card-title"><h2>🏢 Projects</h2><div class="btn-row"><a class="btn sm" href="#/projects">Manage</a>${scrollBtns('proj-strip', 'mobile-only')}</div></div>
+    ${showProjects ? `<div class="card"><div class="card-title"><h2>🏗️ Projects</h2><div class="btn-row"><a class="btn sm" href="#/projects">Manage</a>${scrollBtns('proj-strip', 'mobile-only')}</div></div>
       <div class="scroll-x" id="proj-strip">${d.projects.map(projectCard).join('')}</div></div>` : ''}
 
     <div class="card"><div class="card-title"><h2>🧑‍💼 Sales team scorecard</h2>${scrollBtns('scorecard')}</div>
@@ -980,7 +980,7 @@ function dashboardBody(d, { project = null, agent = '' } = {}) {
       <div class="card"><div class="card-title"><h2>🔻 Sales funnel</h2></div><p class="small muted">Leads created in the period that reached each step.</p>
         ${bars(d.funnel, { extra: (r) => ` · ${pct(r.count / funnelTop)}` })}</div>
       <div class="card"><div class="card-title"><h2>📈 Daily trend</h2></div>${trendChart(d.trend)}</div>
-      ${!project ? `<div class="card"><div class="card-title"><h2>🏢 Leads by project</h2></div>${bars(d.breakdowns.project, { icon: (r) => projectLogo(projectByName(r.label), 20), extra: (r) => ` · ${r.won} 🎉` })}</div>` : ''}
+      ${!project ? `<div class="card"><div class="card-title"><h2>🏗️ Leads by project</h2></div>${bars(d.breakdowns.project, { icon: (r) => projectLogo(projectByName(r.label), 20), extra: (r) => ` · ${r.won} 🎉` })}</div>` : ''}
       <div class="card"><div class="card-title"><h2>📣 Lead sources</h2></div><p class="small muted">Count · bookings</p>${bars(d.breakdowns.source, { extra: (r) => ` · ${r.won} 🎉` })}</div>
       <div class="card"><div class="card-title"><h2>⏳ Lead aging</h2></div><p class="small muted">Open leads by days since the last interaction.</p>${bars(d.aging, { cls: 'warn' })}
         <h2 class="small sub-h">Avg days spent at each stage</h2>${bars(d.velocity.filter((v) => v.samples).map((v) => ({ label: v.label, count: +v.avg_days.toFixed(1) })), { cls: 'gold' })}</div>
@@ -1015,7 +1015,7 @@ async function viewDashboard(view) {
     <form class="toolbar" id="dash-filters">
       <select name="days">${periodOptions(days)}</select>
       <select name="agent"><option value="">👥 Whole team</option>${state.users.filter((u) => u.role === 'sales').map((u) => `<option value="${u.id}"${agent === String(u.id) ? ' selected' : ''}>${esc(u.name)}</option>`).join('')}</select>
-      <select name="project"><option value="">🏢 All projects</option>${state.projects.map((p) => `<option${project === p.name ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
+      <select name="project"><option value="">🏗️ All projects</option>${state.projects.map((p) => `<option${project === p.name ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
     </form>${dashboardBody(d, { project, agent })}`;
   $('#dash-filters').addEventListener('change', (e) => {
     const f = formData(e.currentTarget);
@@ -1080,7 +1080,7 @@ function openProjectModal(p, after) {
     onSubmit: async (f) => {
       const saved = p ? await api('PUT', `/api/projects/${p.id}`, f) : await api('POST', '/api/projects', f);
       await loadProjects();
-      toast(p ? 'Project updated' : 'Project created 🏢');
+      toast(p ? 'Project updated' : 'Project created 🏗️');
       after(saved);
     },
   });
@@ -1130,7 +1130,7 @@ async function viewProject(view, id) {
         ${dd('Amenities', esc(p.amenities))}${dd('Description', esc(p.description))}
       </div>
       <div class="btn-row mt">
-        <a class="btn primary" href="#/flats?project=${p.id}">🪑 View flats</a>
+        <a class="btn primary" href="#/flats?project=${p.id}">🏢 View flats</a>
         <a class="btn" href="#/leads?project=${encodeURIComponent(p.name)}">👥 View leads</a>
         <button id="edit-project">✏️ Edit project</button>
         <button id="toggle-project">${p.active ? '🗄️ Archive' : '♻️ Restore'}</button>
@@ -1172,7 +1172,7 @@ function flatCard(l, units, proj) {
       ${u.status === 'hold' && open ? `<div class="btn-row"><button class="sm ok" data-act="won" data-unit="${u.id}">🎉 Book this flat</button><button class="sm" data-act="release" data-unit="${u.id}">🔓 Release</button></div>` : ''}
     </div>`).join('');
   const chooseLink = proj ? `#/flats?project=${proj.id}&lead=${l.id}${l.configuration ? `&config=${encodeURIComponent(l.configuration)}` : ''}` : '#/flats';
-  return `<div class="card"><div class="card-title"><h2>🪑 Flat</h2>${open && !held ? `<a class="btn sm primary" href="${chooseLink}">Choose / hold a flat</a>` : ''}</div>
+  return `<div class="card"><div class="card-title"><h2>🏢 Flat</h2>${open && !held ? `<a class="btn sm primary" href="${chooseLink}">Choose / hold a flat</a>` : ''}</div>
     ${rows || `<div class="empty small">${open ? 'No flat selected yet. Use “Choose / hold a flat” to reserve one for 48 hours.' : 'No flat linked.'}</div>`}</div>`;
 }
 
@@ -1219,7 +1219,7 @@ async function viewFlats(view) {
   await loadProjects();
   const projects = state.projects.filter((p) => p.active || admin);
   if (!projects.length) {
-    view.innerHTML = `<div class="page-head"><h1>🪑 Flats</h1></div><div class="card empty">No projects yet.${admin ? ' Add a project first under Projects.' : ''}</div>`;
+    view.innerHTML = `<div class="page-head"><h1>🏢 Flats</h1></div><div class="card empty">No projects yet.${admin ? ' Add a project first under Projects.' : ''}</div>`;
     return;
   }
   const pid = projects.some((p) => p.id === Number(qp.get('project'))) ? Number(qp.get('project')) : projects[0].id;
@@ -1262,7 +1262,7 @@ async function viewFlats(view) {
     return `<div class="seat-row"><div class="floor-lbl">${floorLabel(f)}</div><div class="seats">${row.slice(0, half).map(seat).join('')}${row.length > 1 ? '<span class="aisle" title="Lift lobby / corridor"></span>' : ''}${row.slice(half).map(seat).join('')}</div></div>`;
   };
   view.innerHTML = `
-    <div class="page-head"><h1>🪑 Flats</h1>${admin ? '<button class="primary" id="gen-flats">➕ Add flats</button>' : ''}</div>
+    <div class="page-head"><h1>🏢 Flats</h1>${admin ? '<button class="primary" id="gen-flats">➕ Add flats</button>' : ''}</div>
     ${lead ? `<div class="card select-banner">🎯 Choosing a flat for <b>${esc(lead.full_name)}</b>${lead.configuration ? ` (wants ${esc(lead.configuration)})` : ''} — tap a green flat to hold it for 48 hours. <a href="#/leads/${lead.id}">Cancel</a></div>` : ''}
     <div class="proj-tabs">${projects.map((pr) => `<a class="proj-tab${pr.id === pid ? ' active' : ''}" href="${link({ project: pr.id, tower: '', config: '' })}">${projectLogo(pr, 28)}<span>${esc(pr.name)}</span></a>`).join('')}</div>
     <div class="card">
@@ -1434,7 +1434,7 @@ function earningsCard(e, { project } = {}) {
           <span class="small">${inrShort(r.booked_actual)} vs ${inrShort(r.booked_list)}${r.discount != null ? ` · <b class="${r.discount > 0.05 ? 'neg' : ''}">${pct(r.discount)} discount</b>` : ''}</span></div>
       </div></div>`).join('');
   const agents = e.agents.filter((a) => a.list).map((a) => ({ label: a.name, count: +(a.discount * 100).toFixed(1), flats: a.flats, lost: a.list - a.actual }));
-  return `<div class="card earn-card"><div class="card-title"><h2>💰 Earnings — actual vs estimated</h2>${!project ? '<a class="btn sm" href="#/flats">🪑 Flats</a>' : ''}</div>
+  return `<div class="card earn-card"><div class="card-title"><h2>💰 Earnings — actual vs estimated</h2>${!project ? '<a class="btn sm" href="#/flats">🏢 Flats</a>' : ''}</div>
     <p class="small muted">Estimated = every flat at its list price (area × rate per sq ft). Actual = real booking amounts. Discount = how far below list price the sold flats were booked.</p>
     <div class="earn-summary">
       ${ring(t.actual, t.estimated, { label: 'achieved', color: '#f0b429', color2: '#f97316' })}
@@ -1911,7 +1911,7 @@ async function viewSettings(view) {
       ${field('stale_days', 'Flag a lead as "untouched" after (days)', { type: 'number', value: state.meta.staleDays, attrs: 'min="1" max="60"' })}
       <button class="primary" type="submit">Save settings</button>
     </form>
-    <div class="card"><div class="card-title"><h2>🏢 Projects</h2><a class="btn sm" href="#/projects">Manage projects</a></div>
+    <div class="card"><div class="card-title"><h2>🏗️ Projects</h2><a class="btn sm" href="#/projects">Manage projects</a></div>
       <div class="btn-row">${state.projects.map((p) => `<a class="btn sm" href="#/projects/${p.id}">${projectLogo(p, 20)} ${esc(p.name)}</a>`).join('') || '<span class="muted small">No projects yet.</span>'}</div></div>
     <div class="card"><div class="card-title"><h2>🎨 Appearance</h2></div><p class="small">Use the 🌙 / ☀️ button in the top bar to switch between light and dark mode on each device.</p></div>
     <div class="card"><div class="card-title"><h2>📱 Install on your phone</h2></div>

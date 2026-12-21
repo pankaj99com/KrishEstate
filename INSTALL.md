@@ -93,9 +93,9 @@ backups; you can also export from the Turso dashboard.
 ## First-time setup (both options)
 
 1. **Create the admin account** – the first screen asks for your name, **mobile number** (your login) and a password.
-2. **Projects** (☰ More → 🏢 Projects → ➕ Add project): name, locality, RERA no., possession, price range and
+2. **Projects** (☰ More → 🏗️ Projects → ➕ Add project): name, locality, RERA no., possession, price range and
    **Basic rate (₹ per sq ft)**. Each project gets a unique logo automatically.
-3. **Flats** (🪑 Flats → ➕ Add flats): tower name, floor range and one floor's layout (BHK, area sq ft, dimensions, facing).
+3. **Flats** (🏢 Flats → ➕ Add flats): tower name, floor range and one floor's layout (BHK, area sq ft, dimensions, facing).
 4. **Team** (☰ More → 🧑‍💼 Team → ➕ Add sales person): first/last name, **mobile number** (their login) and a starting
    password. Share it privately – they can change it under Profile.
 5. **Integrations** (☰ More → 🔌 Integrations) – only works once the app is online (Option B):
