@@ -296,8 +296,11 @@ if (!leadCols.includes('first_call_at')) db.exec('ALTER TABLE leads ADD COLUMN f
 
 // Starter stories for the public website. They are marked unverified, so the site labels them "Illustrative story"
 // until the admin replaces them with real customers' words (with consent) and ticks "verified".
-if (db.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('testimonials_seeded', '1')").run().changes === 1) {
-  const add = db.prepare('INSERT INTO testimonials (name, place, project, kind, title, quote, rating, purchase_year, verified, sort) VALUES (?, ?, ?, ?, ?, ?, 5, ?, 0, ?)');
+// Seeding runs once, atomically; stories already present (by name) are skipped, so an interrupted earlier seed is completed.
+if (!db.prepare("SELECT 1 FROM settings WHERE key = 'testimonials_seed_v2'").get()) transaction(() => {
+  if (db.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('testimonials_seed_v2', '1')").run().changes !== 1) return;
+  const add = db.prepare(`INSERT INTO testimonials (name, place, project, kind, title, quote, rating, purchase_year, verified, sort)
+    SELECT ?, ?, ?, ?, ?, ?, 5, ?, 0, ? WHERE NOT EXISTS (SELECT 1 FROM testimonials WHERE name = ?1)`);
   [
     ['Meera & Arjun', 'Whitefield', '3 BHK', 'happy', 'Eleven projects later, we finally felt sure',
       'Every other site gave us a “special price”. Krish showed the rate per square foot upfront, walked us through the tower floor by floor and held our flat for 48 hours so my parents could see it. No pressure – just clarity.', 2025],
@@ -316,7 +319,7 @@ if (db.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('testimonial
     ['Col. Mohan Das (retd.)', 'Jayanagar', '3 BHK', 'care', 'They answered the phone ten years later',
       'A seepage problem appeared long after the builder’s warranty ended. Krish’s team arranged the repair, coordinated with the association and kept me updated until it was fixed.', 2014],
   ].forEach((t, i) => add.run(...t, i));
-}
+});
 
 function getSecret() {
   if (process.env.SESSION_SECRET) return process.env.SESSION_SECRET;
