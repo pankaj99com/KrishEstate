@@ -1,0 +1,16 @@
+*{box-sizing:border-box}body{margin:0;font-family:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;background:#eef3f7;color:#101828;line-height:1.5}
+.ph{display:flex;gap:.7rem;align-items:center;padding:.8rem 1.2rem;background:linear-gradient(120deg,#0b5446,#11806a 55%,#0e7490);color:#fff}
+.ph img{width:38px;height:38px;border-radius:10px;background:#fff}.ph b{display:block;font-size:1.1rem}.ph span{font-size:.8rem;opacity:.85}
+.pm{max-width:980px;margin:0 auto;padding:1.2rem}.pf{text-align:center;font-size:.78rem;color:#667085;padding:1.5rem}
+.hero{background:linear-gradient(135deg,#062e27,#0d6b58 45%,#0e7490);color:#fff;border-radius:20px;padding:1.6rem;margin-bottom:1rem}.hero h1{margin:0 0 .3rem;font-size:1.7rem}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:.8rem;margin-bottom:1rem}
+.pc{background:#fff;border-radius:16px;padding:1rem;box-shadow:0 8px 24px -10px rgba(16,24,40,.2);border:2px solid transparent}.pc.sel{border-color:#14a085}
+.pc h3{margin:0 0 .2rem}.pc p{margin:.15rem 0;font-size:.9rem;color:#475467}.pc .ok{color:#047857;font-weight:700}
+.pform,.paybox,.msg{background:#fff;border-radius:20px;padding:1.3rem;box-shadow:0 12px 30px -12px rgba(16,24,40,.25);max-width:560px;margin:0 auto}
+.pform h2{margin-top:0}.pform label{display:block;font-size:.85rem;font-weight:600;color:#475467;margin-bottom:.8rem}
+.pform input,.pform select,.pform textarea{display:block;width:100%;margin-top:.3rem;font:inherit;padding:.65rem .8rem;border:1.5px solid #d0d5dd;border-radius:12px}
+.pform textarea{min-height:80px}.pform .chk{display:flex;gap:.5rem;align-items:flex-start;font-weight:500;color:#101828;background:#fff8e6;padding:.7rem;border-radius:12px}
+.pform .chk input{width:auto;margin-top:.25rem}
+button,.btn{display:inline-block;width:100%;border:0;border-radius:14px;padding:.85rem 1rem;font:inherit;font-weight:700;font-size:1rem;color:#fff;cursor:pointer;text-align:center;text-decoration:none;
+background:linear-gradient(135deg,#0d6b58,#14a085 55%,#0e7490);box-shadow:0 10px 22px -10px rgba(13,107,88,.8)}
+.fine{font-size:.78rem;color:#667085}.paybox h1{margin:0;font-size:2rem}.msg{text-align:center}.msg.err h1{color:#be123c}

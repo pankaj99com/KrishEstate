@@ -1,0 +1,119 @@
+# Krish Real Estate – Sales Tracker
+
+A mobile-friendly web app to register every customer your sales team handles, track each step of their journey
+(onboarding → project explained → floor plans → pricing → site visit → negotiation → booking) and give the admin
+a live dashboard of what every sales person is actually doing.
+
+## Run it
+
+> **Step-by-step installation (PC, online server, phones, backups): see [INSTALL.md](INSTALL.md).**
+> Quick start on Windows: install Node.js LTS, then double-click `start-app.bat`. Back up with `backup-data.bat`.
+
+Requires **Node.js 22.13+** (uses the built-in SQLite – no database server needed).
+
+```powershell
+npm.cmd install
+npm.cmd start            # real data  -> data\krish.db  (http://localhost:3000)
+```
+
+On first launch open the URL and create the **admin account** (your mobile number + password).
+Then go to **Team → Add sales person** for each of your 5 sales people and give them their initial password.
+
+Try it with sample data first (separate `data\demo.db`, your real data is untouched):
+
+```powershell
+$env:PORT=3100; npm.cmd run demo
+```
+Demo logins (password `Demo@1234`): admin `9000000001`, sales `9000000011` – `9000000015`.
+Delete `data\demo.db` to regenerate the demo.
+
+## Use on mobile
+
+* Same Wi‑Fi: open `http://<your-PC-IP>:3000` on the phone (allow Node through Windows Firewall).
+* Install like an app: Chrome (Android) → ⋮ → *Install app / Add to Home screen*; iPhone Safari → Share → *Add to Home Screen*.
+* For use from anywhere, host it (see below).
+
+## How it works
+
+| Who | Can do |
+|-----|--------|
+| **Sales person** (logs in with own mobile number) | Register customers (name, mobile, address, occupation, gender, nationality, income, budget, configuration, source…) – automatically assigned to them. See only their own customers. Log calls/WhatsApp/meetings/site visits, move stage forward (a note is mandatory as proof of work), schedule follow-ups, mark booked (unit + value) or lost (reason). |
+| **Admin** | Dashboard & insights, all leads with filters, CSV export, reassign / reopen / delete leads, add / edit (name, mobile, email) / deactivate / delete sales users, reset passwords, activity feed, audit log, project list & “untouched” threshold settings. |
+
+Accountability rules built in:
+* Every action is time-stamped against the user who did it; the journey timeline can't be edited.
+* Stages only move forward and need a description of what was discussed.
+* A customer whose mobile number is already open with another sales person can't be re-registered (attempt is logged for the admin).
+* Changing a user's mobile number, deactivating or resetting their password logs them out immediately.
+* Deleting a user requires moving their leads to someone else; their history is kept.
+
+## Dashboard insights
+
+KPIs (new leads, bookings & value, lead→booking conversion, open pipeline, overdue follow-ups, untouched leads,
+leads with no next step, interactions logged), auto-generated **insights** (best/worst lead source, biggest funnel leak,
+under-performing or silent sales people, top performer, top lost reason, slowest stage, duplicate attempts),
+a **sales team scorecard** (activities, site visits, bookings, win rate, overdue, untouched, *discipline score*, last active / last login),
+needs-attention lists, funnel, daily trend, lead sources with bookings, lead aging, days spent per stage,
+customer income / configuration / occupation / timeline / nationality / gender / project mix, lost reasons and activity mix.
+Filter by period (7 days → all time) and by sales person.
+
+## Projects
+
+Admin → **Projects** lets you add each project with locality, address, RERA number, status, possession month, total units,
+configurations, price range, amenities and description. Every project gets a **unique logo** (colour + symbol, auto-picked
+from the name — e.g. "Greens" → leaf, "Lakeview" → lake, "Heights" → peaks); you can change it, but two projects can never
+share the same logo. Logos appear on leads, the registration form, dashboard and reports.
+
+Each project has its own page with an inventory ring (units sold / left), booked value, and the full dashboard
+(funnel, scorecard, sources, trends…) filtered to that project. The main dashboard shows a swipeable project strip and
+can be filtered by project. Projects with customers can only be archived, not deleted, so history is kept.
+
+## Look & feel
+
+Modern animated design: glass cards, animated gradient header, count-up numbers, animated charts and progress rings,
+light/dark mode (🌙 button), styled scrollbars, scrollable panels (journey, alerts, activity feed, scorecard with sticky
+first column), a scroll-progress bar and a back-to-top button. Animations switch off automatically if the device has
+"reduce motion" enabled.
+
+## Flats (bus-seat style map) & earnings
+
+* **Projects** have a **basic rate (₹ per sq ft)**. Admin adds flats with **➕ Add flats** on the Flats page: tower name, floor range
+  and the layout of one floor (configuration, area in sq ft, dimensions, facing per position). Flat numbers are floor + position
+  (1201, 1202…; ground floor G01). Any flat can be edited, given a custom rate (e.g. floor-rise / corner premium), blocked or deleted.
+* **Flats** page (sales & admin): pick project and tower, see every floor like seats in a bus booking site — green = available,
+  amber = on hold, striped = booked, dark = blocked; your own customers' flats are outlined in gold. Filter by 2 BHK / 3 BHK / 4 BHK…
+  or "only available". Tap a flat to see area, dimensions, facing, rate and list price (area × rate).
+* Sales people can **hold** an available flat for one of their open customers for 48 hours (expires automatically), release it,
+  and **book** it — booking now requires choosing the actual flat, and shows the discount vs list price as you type the amount.
+  Losing or reopening a customer frees the flat. Sales people only see customer names on their own holds/bookings.
+* **Earnings — actual vs estimated** (dashboard and each project page): estimated = all flats at list price, actual = real booking
+  amounts, % achieved, earned in the selected period, unsold stock value, discount vs list (overall, per project and per sales
+  person), and a 12-month earnings chart.
+
+## Lead integrations, payments & call tracking (admin → ☰ More → 🔌 Integrations)
+
+* **One integration per platform / campaign**, each with its own **unique ID** (e.g. `KRE-FB-F9TB`), secret token, lead link,
+  property-page tracking link and tracking phone number. Built-in types: 99acres, MagicBricks, Housing.com, NoBroker,
+  Facebook Lead Ads, Instagram Lead Ads, Google Ads, website. Leads are auto-assigned (round-robin or one sales person),
+  duplicates are matched to the existing open lead, and every lead shows "came from … · ID · campaign".
+* **Lead link** `POST /hooks/lead/<ID>?token=…` accepts portal fields (SenderName/SenderMobile/QueryInfo…), generic JSON,
+  Zapier/Make exports and Meta `field_data`. Facebook/Instagram webhooks are supported (verify token = integration token;
+  add a Page access token to fetch lead details, and the app secret to verify signatures).
+* **Property page** `/p/<ID>` — share on listings, ads, QR codes: customers enquire and can pay a booking token; the lead and
+  payment are tagged with that platform.
+* **Payments**: sales people send secure payment links (💳 Request payment → WhatsApp). Test mode until Razorpay keys are
+  entered; live mode uses Razorpay Checkout + webhook `/hooks/razorpay` (signature verified). Payments are matched to the
+  customer, sales person and lead source.
+* **Calls**: 📞 Tracked call on every customer. Manual mode records the outcome/duration/notes; Exotel mode bridges the call
+  (recorded) and fills results automatically via `/hooks/call?token=…` (also works with Knowlarity/MyOperator style callbacks).
+  Calls to a platform's tracking number are tagged with that platform; unknown callers become leads; missed calls alert the
+  executive. The 📞 Calls page shows per-executive calls, connect rate, talk time, first-response time, never-called leads,
+  missed calls not returned, recordings and inbound calls by source.
+* Moving a deal forward requires the customer's registration (gender, nationality, occupation, address, income) to be complete.
+* Platforms and Razorpay can only reach the app once it is hosted at a public **https** address (set it on the Integrations page).
+
+## Hosting & safety notes
+
+* Put it behind **HTTPS** when exposed to the internet (e.g. Azure App Service, a VPS with Caddy/Nginx) and set `COOKIE_SECURE=1`.
+* Configuration: `PORT` (default 3000), `DATA_DIR` / `DB_FILE` (database location), `SESSION_SECRET` (otherwise generated and stored in the DB).
+* **Back up `data\krish.db` regularly** – it contains all customer data (personal and financial information; handle per DPDP Act obligations).

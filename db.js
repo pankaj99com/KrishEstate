@@ -1,0 +1,249 @@
+const path = require('path');
+const fs = require('fs');
+const crypto = require('crypto');
+const { DatabaseSync } = require('node:sqlite');
+
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
+fs.mkdirSync(DATA_DIR, { recursive: true });
+
+const db = new DatabaseSync(process.env.DB_FILE || path.join(DATA_DIR, 'krish.db'));
+db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  first_name TEXT NOT NULL,
+  last_name TEXT NOT NULL DEFAULT '',
+  phone TEXT NOT NULL,
+  email TEXT NOT NULL DEFAULT '',
+  password_hash TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('admin','sales')),
+  active INTEGER NOT NULL DEFAULT 1,
+  deleted INTEGER NOT NULL DEFAULT 0,
+  token_version INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  last_login_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_users_phone ON users(phone) WHERE deleted = 0;
+
+CREATE TABLE IF NOT EXISTS leads (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  full_name TEXT NOT NULL,
+  phone TEXT NOT NULL,
+  alt_phone TEXT NOT NULL DEFAULT '',
+  email TEXT NOT NULL DEFAULT '',
+  gender TEXT NOT NULL DEFAULT '',
+  date_of_birth TEXT NOT NULL DEFAULT '',
+  nationality TEXT NOT NULL DEFAULT '',
+  occupation TEXT NOT NULL DEFAULT '',
+  employer TEXT NOT NULL DEFAULT '',
+  annual_income INTEGER,
+  address TEXT NOT NULL DEFAULT '',
+  city TEXT NOT NULL DEFAULT '',
+  pincode TEXT NOT NULL DEFAULT '',
+  lead_source TEXT NOT NULL DEFAULT '',
+  project TEXT NOT NULL DEFAULT '',
+  configuration TEXT NOT NULL DEFAULT '',
+  budget INTEGER,
+  purchase_purpose TEXT NOT NULL DEFAULT '',
+  purchase_timeline TEXT NOT NULL DEFAULT '',
+  home_loan TEXT NOT NULL DEFAULT '',
+  notes TEXT NOT NULL DEFAULT '',
+  stage TEXT NOT NULL DEFAULT 'registered',
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','won','lost')),
+  lost_reason TEXT NOT NULL DEFAULT '',
+  deal_value INTEGER,
+  next_follow_up TEXT,
+  assigned_to INTEGER REFERENCES users(id),
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  last_activity_at TEXT NOT NULL DEFAULT (datetime('now')),
+  closed_at TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_leads_assigned ON leads(assigned_to);
+CREATE INDEX IF NOT EXISTS ix_leads_phone ON leads(phone);
+
+CREATE TABLE IF NOT EXISTS activities (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  lead_id INTEGER NOT NULL REFERENCES leads(id) ON DELETE CASCADE,
+  user_id INTEGER REFERENCES users(id),
+  type TEXT NOT NULL,
+  from_stage TEXT,
+  to_stage TEXT,
+  note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS ix_act_lead ON activities(lead_id);
+CREATE INDEX IF NOT EXISTS ix_act_user ON activities(user_id, created_at);
+
+CREATE TABLE IF NOT EXISTS audit_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  actor_id INTEGER REFERENCES users(id),
+  action TEXT NOT NULL,
+  details TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS projects (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL UNIQUE,
+  location TEXT NOT NULL DEFAULT '',
+  address TEXT NOT NULL DEFAULT '',
+  rera TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'Under construction',
+  possession TEXT NOT NULL DEFAULT '',
+  total_units INTEGER,
+  price_from INTEGER,
+  price_to INTEGER,
+  configurations TEXT NOT NULL DEFAULT '',
+  amenities TEXT NOT NULL DEFAULT '',
+  description TEXT NOT NULL DEFAULT '',
+  logo_color INTEGER NOT NULL DEFAULT 0,
+  logo_motif TEXT NOT NULL DEFAULT 'towers',
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS units (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  tower TEXT NOT NULL DEFAULT 'A',
+  floor INTEGER NOT NULL,
+  unit_no TEXT NOT NULL,
+  configuration TEXT NOT NULL,
+  area_sqft INTEGER NOT NULL,
+  dimensions TEXT NOT NULL DEFAULT '',
+  facing TEXT NOT NULL DEFAULT '',
+  rate_override INTEGER,
+  status TEXT NOT NULL DEFAULT 'available' CHECK (status IN ('available','hold','booked','blocked')),
+  lead_id INTEGER REFERENCES leads(id) ON DELETE SET NULL,
+  held_by INTEGER REFERENCES users(id),
+  hold_until TEXT,
+  deal_value INTEGER,
+  booked_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (project_id, tower, unit_no)
+);
+CREATE INDEX IF NOT EXISTS ix_units_project ON units(project_id);
+CREATE INDEX IF NOT EXISTS ix_units_lead ON units(lead_id);
+
+CREATE TABLE IF NOT EXISTS integrations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  public_id TEXT NOT NULL UNIQUE,
+  platform TEXT NOT NULL,
+  name TEXT NOT NULL,
+  token TEXT NOT NULL,
+  project TEXT NOT NULL DEFAULT '',
+  assign_mode TEXT NOT NULL DEFAULT 'round_robin',
+  assign_user INTEGER REFERENCES users(id),
+  tracking_number TEXT NOT NULL DEFAULT '',
+  config TEXT NOT NULL DEFAULT '{}',
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  last_event_at TEXT
+);
+CREATE TABLE IF NOT EXISTS integration_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  integration_id INTEGER REFERENCES integrations(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  status TEXT NOT NULL,
+  lead_id INTEGER,
+  message TEXT NOT NULL DEFAULT '',
+  payload TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS ix_ievents ON integration_events(integration_id, created_at);
+CREATE TABLE IF NOT EXISTS payments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  lead_id INTEGER REFERENCES leads(id) ON DELETE SET NULL,
+  integration_id INTEGER REFERENCES integrations(id) ON DELETE SET NULL,
+  unit_id INTEGER REFERENCES units(id) ON DELETE SET NULL,
+  requested_by INTEGER REFERENCES users(id),
+  purpose TEXT NOT NULL DEFAULT 'Booking token',
+  amount INTEGER NOT NULL,
+  currency TEXT NOT NULL DEFAULT 'INR',
+  status TEXT NOT NULL DEFAULT 'created' CHECK (status IN ('created','paid','failed','refunded','cancelled')),
+  token TEXT NOT NULL UNIQUE,
+  provider TEXT NOT NULL DEFAULT 'test',
+  provider_order_id TEXT,
+  provider_payment_id TEXT UNIQUE,
+  method TEXT NOT NULL DEFAULT '',
+  payer_name TEXT NOT NULL DEFAULT '',
+  payer_phone TEXT NOT NULL DEFAULT '',
+  payer_email TEXT NOT NULL DEFAULT '',
+  note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  paid_at TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_pay_lead ON payments(lead_id);
+CREATE TABLE IF NOT EXISTS calls (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  lead_id INTEGER REFERENCES leads(id) ON DELETE SET NULL,
+  user_id INTEGER REFERENCES users(id),
+  integration_id INTEGER REFERENCES integrations(id) ON DELETE SET NULL,
+  direction TEXT NOT NULL CHECK (direction IN ('inbound','outbound')),
+  customer_number TEXT NOT NULL DEFAULT '',
+  agent_number TEXT NOT NULL DEFAULT '',
+  tracking_number TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'initiated' CHECK (status IN ('initiated','answered','missed','no_answer','busy','failed')),
+  duration_sec INTEGER NOT NULL DEFAULT 0,
+  recording_url TEXT NOT NULL DEFAULT '',
+  provider TEXT NOT NULL DEFAULT 'manual',
+  provider_call_id TEXT UNIQUE,
+  notes TEXT NOT NULL DEFAULT '',
+  started_at TEXT NOT NULL DEFAULT (datetime('now')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS ix_calls_user ON calls(user_id, started_at);
+CREATE INDEX IF NOT EXISTS ix_calls_lead ON calls(lead_id);
+
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+`);
+
+// Columns added after the first release.
+const projectCols = db.prepare('PRAGMA table_info(projects)').all().map((c) => c.name);
+if (!projectCols.includes('basic_rate')) db.exec('ALTER TABLE projects ADD COLUMN basic_rate INTEGER');
+
+const leadCols = db.prepare('PRAGMA table_info(leads)').all().map((c) => c.name);
+if (!leadCols.includes('integration_id')) db.exec('ALTER TABLE leads ADD COLUMN integration_id INTEGER REFERENCES integrations(id)');
+if (!leadCols.includes('campaign')) db.exec("ALTER TABLE leads ADD COLUMN campaign TEXT NOT NULL DEFAULT ''");
+if (!leadCols.includes('external_ref')) db.exec("ALTER TABLE leads ADD COLUMN external_ref TEXT NOT NULL DEFAULT ''");
+if (!leadCols.includes('first_call_at')) db.exec('ALTER TABLE leads ADD COLUMN first_call_at TEXT');
+
+function getSecret() {
+  if (process.env.SESSION_SECRET) return process.env.SESSION_SECRET;
+  const row = db.prepare("SELECT value FROM settings WHERE key = 'session_secret'").get();
+  if (row) return row.value;
+  const secret = crypto.randomBytes(32).toString('hex');
+  db.prepare("INSERT INTO settings (key, value) VALUES ('session_secret', ?)").run(secret);
+  return secret;
+}
+
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16);
+  const hash = crypto.scryptSync(password, salt, 64);
+  return `scrypt$${salt.toString('hex')}$${hash.toString('hex')}`;
+}
+
+function verifyPassword(password, stored) {
+  const [scheme, saltHex, hashHex] = String(stored).split('$');
+  if (scheme !== 'scrypt' || !saltHex || !hashHex) return false;
+  const expected = Buffer.from(hashHex, 'hex');
+  const actual = crypto.scryptSync(password, Buffer.from(saltHex, 'hex'), expected.length);
+  return crypto.timingSafeEqual(expected, actual);
+}
+
+function transaction(fn) {
+  db.exec('BEGIN');
+  try {
+    const result = fn();
+    db.exec('COMMIT');
+    return result;
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+}
+
+module.exports = { db, getSecret, hashPassword, verifyPassword, transaction };

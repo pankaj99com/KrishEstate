@@ -1,0 +1,499 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d6b58">
+<title>Krish Real Estate – Sales Tracker · Interactive Demo</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='96' fill='%230f5c4d'/%3E%3Cpath d='M256 96 96 224v192h112V304h96v112h112V224z' fill='%23fff'/%3E%3Crect x='236' y='196' width='40' height='40' rx='6' fill='%23d4a017'/%3E%3C/svg%3E">
+<style>
+:root{--brand:#0d6b58;--brand2:#14a085;--brand3:#0e7490;--soft:rgba(20,160,133,.12);--gold:#f0b429;--bg:#eef3f7;--card:#fff;--text:#101828;--muted:#667085;--line:rgba(16,24,40,.09);
+--danger:#e11d48;--dsoft:rgba(225,29,72,.1);--warn:#d97706;--wsoft:rgba(217,119,6,.12);--ok:#059669;--osoft:rgba(5,150,105,.12);--info:#2563eb;--isoft:rgba(37,99,235,.1);
+--grad:linear-gradient(135deg,#0d6b58,#14a085 55%,#0e7490);--gg:linear-gradient(135deg,#f0b429,#f97316);--sh:0 1px 2px rgba(16,24,40,.04),0 8px 24px -6px rgba(16,24,40,.1);--shh:0 18px 40px -10px rgba(13,107,88,.3);--e:cubic-bezier(.2,.8,.2,1)}
+.dark{--bg:#0b1220;--card:#162032;--text:#e6edf5;--muted:#94a3b8;--line:rgba(255,255,255,.09);--soft:rgba(20,160,133,.18)}
+*{box-sizing:border-box}html,body{margin:0}body{font-family:"Segoe UI Variable","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;background:var(--bg);color:var(--text);font-size:15px;line-height:1.5;transition:background .3s}
+a{color:var(--brand2);text-decoration:none;cursor:pointer}h1,h2,h3{margin:0 0 .5rem;line-height:1.25}h1{font-size:1.45rem;font-weight:800}h2{font-size:1.02rem}
+button{font:inherit;font-weight:600;cursor:pointer;border-radius:11px;border:1px solid var(--line);background:var(--card);color:var(--text);padding:.5rem .9rem;min-height:40px;display:inline-flex;align-items:center;gap:.35rem;justify-content:center;transition:transform .15s,box-shadow .2s}
+button:hover{transform:translateY(-1px);box-shadow:var(--sh)}button.p{background:var(--grad);color:#fff;border:0}button.ok{background:linear-gradient(135deg,#10b981,#047857);color:#fff;border:0}button.dg{background:linear-gradient(135deg,#f43f5e,#be123c);color:#fff;border:0}button.sm{min-height:32px;padding:.25rem .6rem;font-size:.82rem;border-radius:9px}
+input,select,textarea{font:inherit;width:100%;padding:.6rem .75rem;border:1.5px solid var(--line);border-radius:11px;background:var(--card);color:var(--text);min-height:42px}input:focus,select:focus,textarea:focus{outline:none;border-color:var(--brand2);box-shadow:0 0 0 4px rgba(20,160,133,.15)}
+label{display:block;font-size:.8rem;font-weight:600;color:var(--muted);margin-bottom:.75rem}label input,label select,label textarea{margin-top:.25rem}
+.muted{color:var(--muted)}.small{font-size:.83rem}.row{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}.sp{flex:1}.mt{margin-top:.8rem}.hide{display:none!important}
+/* ---------- landing ---------- */
+.hero{background:linear-gradient(135deg,#062e27,#0d6b58 45%,#0e7490 80%,#1e1b4b);color:#fff;padding:2rem 1.2rem 1.4rem;position:relative;overflow:hidden}
+.hero::after{content:"";position:absolute;width:420px;height:420px;border-radius:50%;background:radial-gradient(circle,rgba(240,180,41,.35),transparent 65%);right:-140px;top:-160px}
+.hero .in{max-width:1180px;margin:0 auto;position:relative;z-index:1}.hero h1{font-size:clamp(1.5rem,4vw,2.4rem);margin:.6rem 0 .3rem}.hero p{opacity:.9;margin:0 0 1rem;max-width:720px}
+.brandline{display:flex;align-items:center;gap:.6rem;font-weight:800}.logo{width:40px;height:40px;border-radius:11px;flex-shrink:0}
+.pills{display:flex;flex-wrap:wrap;gap:.45rem}.pills span{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.25);padding:.3rem .75rem;border-radius:999px;font-size:.82rem;font-weight:600;animation:up .5s var(--e) both}
+.ctrl{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin-top:1.1rem}.seg{display:inline-flex;background:rgba(255,255,255,.15);border-radius:12px;padding:3px}.seg button{background:none;border:0;color:#fff;min-height:34px}.seg button.on{background:#fff;color:var(--brand)}
+.hero .ctrl>button{background:rgba(255,255,255,.15);color:#fff;border-color:rgba(255,255,255,.3)}
+/* ---------- app shell (container queries so the phone preview behaves like a phone) ---------- */
+.stage{padding:1rem;max-width:1320px;margin:0 auto}.stage.phone{display:flex;justify-content:center}
+.app{container-type:inline-size;background:var(--bg);border-radius:20px;overflow:hidden;box-shadow:var(--sh);border:1px solid var(--line);position:relative}
+.stage.phone .app{width:390px;height:800px;border:12px solid #0b1220;border-radius:46px;box-shadow:0 40px 80px -20px rgba(0,0,0,.5);overflow:auto}
+.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:.5rem;padding:.6rem .9rem;color:#fff;background:linear-gradient(120deg,#0b5446,#11806a 55%,#0e7490)}
+.top b{font-size:1rem}.top .who{font-size:.75rem;text-align:right;line-height:1.2}.av{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;font-weight:800;font-size:.8rem;background:var(--gg);color:#3b2300;flex-shrink:0}
+.top .ib{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.2);color:#fff;width:36px;height:36px;min-height:0;padding:0}
+.shell{display:flex;min-height:640px}.side{width:220px;flex-shrink:0;padding:1rem .6rem;border-right:1px solid var(--line)}
+.side a{display:flex;gap:.6rem;align-items:center;padding:.6rem .8rem;border-radius:11px;color:var(--text);margin-bottom:3px;font-weight:500}.side a.on{background:var(--grad);color:#fff;font-weight:700}.side a:hover:not(.on){background:var(--soft)}
+main{flex:1;min-width:0;padding:1.2rem 1.3rem 2rem}.bnav{display:none}
+@container (max-width:760px){.side{display:none}main{padding:1rem .9rem 6rem}.top .who{display:none}
+ .bnav{display:flex;position:sticky;bottom:0;margin:0 .6rem .6rem;background:var(--card);border:1px solid var(--line);border-radius:20px;height:62px;padding:5px;box-shadow:0 12px 30px -10px rgba(16,24,40,.35);z-index:20}
+ .bnav a{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:.64rem;color:var(--muted);border-radius:15px;font-weight:600}.bnav a span{font-size:1.2rem}.bnav a.on{background:var(--soft);color:var(--brand)}
+ .g2{grid-template-columns:1fr!important}.kpis{grid-template-columns:repeat(2,1fr)!important}.hidem{display:none}}
+.enter{animation:up .4s var(--e)}@keyframes up{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+/* ---------- components ---------- */
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:var(--sh);padding:1rem 1.1rem;margin-bottom:1rem;min-width:0;animation:up .45s var(--e) both}
+.ct{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:.6rem;flex-wrap:wrap}.ct h2{margin:0}
+.ph{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;margin-bottom:1rem}.ph h1{margin:0;flex:1}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:1rem}.g2>.card{margin:0}.g2{margin-bottom:1rem}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:.75rem;margin-bottom:1rem}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:var(--sh);padding:.85rem .95rem;position:relative;overflow:hidden;animation:up .45s var(--e) both;transition:transform .25s}
+.kpi:hover{transform:translateY(-3px)}.kpi::after{content:"";position:absolute;right:-28px;top:-28px;width:90px;height:90px;border-radius:50%;background:var(--k);opacity:.13}
+.kpi i{display:grid;place-items:center;width:32px;height:32px;border-radius:10px;background:var(--k);color:#fff;font-style:normal;margin-bottom:.45rem}.kpi .l{font-size:.68rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:700}
+.kpi .v{font-size:1.5rem;font-weight:800}.kpi .s{font-size:.76rem;color:var(--muted)}
+.chip{display:inline-flex;align-items:center;gap:.25rem;padding:.12rem .55rem;border-radius:999px;font-size:.72rem;font-weight:700;background:var(--isoft);color:var(--info);white-space:nowrap}
+.chip.ok{background:var(--osoft);color:var(--ok)}.chip.dg{background:var(--dsoft);color:var(--danger)}.chip.wn{background:var(--wsoft);color:var(--warn)}.chip.gr{background:rgba(100,116,139,.14);color:var(--muted)}.chip.gd{background:rgba(240,180,41,.18);color:#a16207}
+.pulse::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;animation:pl 1.4s infinite}@keyframes pl{50%{opacity:.25}}
+.bars{display:grid;gap:.5rem}.br{display:grid;grid-template-columns:minmax(90px,38%) 1fr auto;gap:.55rem;align-items:center;font-size:.83rem}.br .lb{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar{height:11px;border-radius:99px;background:var(--line);overflow:hidden}.bar span{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,var(--brand2),var(--brand3));transition:width 1.1s var(--e)}
+.bar.g span{background:var(--gg)}.bar.v span{background:linear-gradient(90deg,#a78bfa,#7c3aed)}.bar.w span{background:linear-gradient(90deg,#fbbf24,#ea580c)}
+.ins{list-style:none;margin:0;padding:0;display:grid;gap:.5rem}.ins li{background:var(--soft);border-radius:12px;padding:.55rem .75rem;font-size:.9rem}
+table{width:100%;border-collapse:collapse;font-size:.85rem}th,td{padding:.55rem .6rem;border-bottom:1px solid var(--line);text-align:left}th{font-size:.68rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}td.n,th.n{text-align:right}
+.tw{overflow:auto;border:1px solid var(--line);border-radius:12px}.meter{height:6px;border-radius:9px;background:var(--line);overflow:hidden;margin-top:3px;min-width:60px}.meter span{display:block;height:100%;width:0;transition:width 1s var(--e)}
+.good{color:var(--ok)}.mid{color:var(--warn)}.bad{color:var(--danger)}
+.li{display:flex;gap:.75rem;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:15px;padding:.75rem .85rem;margin-bottom:.55rem;cursor:pointer;transition:transform .2s,box-shadow .2s;animation:up .4s var(--e) both}
+.li:hover{transform:translateY(-2px);box-shadow:var(--shh)}.li .b{flex:1;min-width:0}.li .r1{display:flex;justify-content:space-between;gap:.5rem}.li .nm{font-weight:700}.li .m{font-size:.78rem;color:var(--muted);display:flex;flex-wrap:wrap;gap:.25rem .7rem;margin-top:.2rem}
+.pl{width:44px;height:44px;border-radius:13px;flex-shrink:0;overflow:hidden}.pl svg{width:100%;height:100%;display:block}.pl.s{width:24px;height:24px;border-radius:7px}
+.plat{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:6px;font-size:.62rem;font-weight:800;color:#fff;font-style:normal}.plat.big{width:44px;height:44px;border-radius:13px;font-size:1rem}
+.p99{background:#1d4ed8}.pmb{background:#dc2626}.phs{background:#7c3aed}.pfb{background:#1877f2;font-family:Georgia,serif}.pig{background:radial-gradient(circle at 30% 107%,#fdf497 0%,#fd5949 45%,#d6249f 60%,#285aeb 90%)}.pga{background:#16a34a}.pwb{background:#0e7490}.pwi{background:#64748b}
+.stepper{display:flex;gap:4px;margin:.8rem 0 .3rem}.stepper span{flex:1;height:9px;border-radius:6px;background:var(--line)}.stepper span.d{background:var(--grad)}
+.dl{display:grid;grid-template-columns:1fr 1fr;gap:0 1.4rem}.dl div{display:flex;justify-content:space-between;gap:1rem;padding:.4rem 0;border-bottom:1px dashed var(--line);font-size:.88rem}.dl .k{color:var(--muted)}.dl .vv{font-weight:600;text-align:right}
+@container (max-width:760px){.dl{grid-template-columns:1fr}}
+.tl{list-style:none;margin:0;padding:0}.tl li{position:relative;padding:0 0 1rem 1.4rem;border-left:2px solid var(--line);margin-left:.4rem}.tl li:last-child{border-color:transparent}
+.tl li::before{content:"";position:absolute;left:-8px;top:3px;width:14px;height:14px;border-radius:50%;background:var(--grad);border:3px solid var(--card)}.tl .n{background:var(--soft);border-radius:10px;padding:.4rem .6rem;margin-top:.25rem;font-size:.88rem}
+.warnb{background:var(--wsoft);color:var(--warn);border-radius:12px;padding:.55rem .75rem;font-size:.88rem;margin:.5rem 0}
+.scroll{max-height:420px;overflow:auto;padding-right:4px}
+/* seats */
+.seats-wrap{overflow:auto;border:1px solid var(--line);border-radius:16px;padding:.8rem .8rem .5rem 0;max-height:520px}
+.srow{display:flex;align-items:center;gap:8px;margin-bottom:7px}.fl{width:42px;flex-shrink:0;text-align:right;font-size:.7rem;font-weight:800;color:var(--muted);position:sticky;left:0;background:var(--card);padding-right:4px}
+.seat{width:58px;height:54px;min-height:0;padding:6px 2px 2px;border-radius:11px 11px 6px 6px;border:2px solid;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;font-size:.66rem;line-height:1.05;flex-shrink:0;position:relative}
+.seat::before{content:"";position:absolute;top:4px;left:10px;right:10px;height:4px;border-radius:3px;background:currentColor;opacity:.3}.seat b{font-size:.82rem}
+.av1{background:#ecfdf5;border-color:#34d399;color:#047857}.hd{background:#fffbeb;border-color:#fbbf24;color:#b45309}.bk{background:repeating-linear-gradient(135deg,#f1f5f9 0 5px,#e2e8f0 5px 10px);border-color:#cbd5e1;color:#64748b}.bl{background:#475569;border-color:#475569;color:#e2e8f0}
+.dark .av1{background:rgba(16,185,129,.14);color:#6ee7b7}.dark .hd{background:rgba(251,191,36,.14);color:#fcd34d}.dark .bk{background:repeating-linear-gradient(135deg,#1e293b 0 5px,#273449 5px 10px);border-color:#334155}
+.seat.dim{opacity:.15}.seat.mine{box-shadow:0 0 0 3px var(--gold)}.aisle{width:22px;align-self:stretch;border-left:2px dashed var(--line);border-right:2px dashed var(--line);margin:-4px 3px}
+.lg{display:inline-block;width:16px;height:13px;border-radius:4px;border:2px solid;vertical-align:middle;margin-right:4px}
+.tabs{display:inline-flex;gap:3px;background:var(--line);padding:4px;border-radius:13px;flex-wrap:wrap;margin-bottom:.7rem}.tabs button{border:0;background:none;color:var(--muted);min-height:32px}.tabs button.on{background:var(--card);color:var(--text);box-shadow:var(--sh)}
+.ptab{display:inline-flex;align-items:center;gap:.5rem;padding:.35rem .8rem .35rem .35rem;border-radius:13px;border:1.5px solid var(--line);background:var(--card);font-weight:600;cursor:pointer;white-space:nowrap}.ptab.on{border-color:var(--brand2);box-shadow:0 0 0 3px rgba(20,160,133,.18)}
+.stats{display:grid;grid-template-columns:repeat(5,1fr);gap:.5rem;margin-bottom:.8rem}.stats div{background:var(--soft);border-radius:12px;padding:.45rem .6rem}.stats span{display:block;font-size:.62rem;text-transform:uppercase;color:var(--muted);font-weight:700}.stats b{font-size:1.15rem}
+@container (max-width:760px){.stats{grid-template-columns:repeat(3,1fr)}}
+.ring{position:relative;width:110px;height:110px;flex-shrink:0}.ring svg{transform:rotate(-90deg);width:100%;height:100%}.ring .c{position:absolute;inset:0;display:grid;place-content:center;text-align:center;line-height:1.1}.ring .c b{font-size:1.2rem}.ring .c span{font-size:.6rem;color:var(--muted);text-transform:uppercase}
+.ring circle.pg{transition:stroke-dashoffset 1.4s var(--e)}
+.es{display:grid;grid-template-columns:repeat(3,1fr);gap:.55rem;flex:1;min-width:220px}.es div{background:var(--soft);border-radius:13px;padding:.55rem .7rem}.es span{display:block;font-size:.64rem;text-transform:uppercase;color:var(--muted);font-weight:700}.es b{font-size:1.1rem}
+@container (max-width:760px){.es{grid-template-columns:1fr 1fr}}
+.ig{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:1rem}.ig .card{margin:0}
+.idbox{display:flex;align-items:center;gap:.5rem;background:var(--soft);border-radius:11px;padding:.35rem .6rem;margin:.6rem 0}.idbox code{flex:1;font-weight:800;letter-spacing:.03em}
+.cr{display:flex;gap:.6rem;padding:.6rem 0;border-bottom:1px dashed var(--line)}.ci{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:800;flex-shrink:0}.ci.o{background:var(--isoft);color:var(--info)}.ci.i{background:var(--osoft);color:var(--ok)}
+.wave{display:flex;align-items:center;gap:2px;height:26px;margin-top:.3rem}.wave span{width:3px;border-radius:2px;background:var(--brand2);opacity:.6}
+.cbars{display:flex;align-items:flex-end;gap:3px;height:150px}.cbars div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:1px;height:100%}.cbars span{display:block;border-radius:3px 3px 0 0;height:0;transition:height 1s var(--e)}
+/* modal & toast */
+.mb{position:fixed;inset:0;background:rgba(8,15,30,.5);display:flex;align-items:center;justify-content:center;z-index:100;padding:1rem;animation:fi .2s}@keyframes fi{from{opacity:0}}
+.md{background:var(--card);color:var(--text);border-radius:22px;width:min(540px,100%);max-height:90vh;overflow:auto;padding:1.1rem 1.2rem;animation:up .35s var(--e)}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#0f172a;color:#fff;padding:.7rem 1.1rem;border-radius:13px;font-weight:600;z-index:200;animation:up .3s var(--e);box-shadow:var(--shh)}
+.foot{text-align:center;color:var(--muted);font-size:.8rem;padding:1.2rem}
+.pay{max-width:380px;margin:0 auto;text-align:center}
+#install h3{font-size:.95rem;color:var(--brand2)}#install ol{padding-left:1.2rem;margin:.3rem 0 1rem}#install li{margin-bottom:.35rem}#install code{background:var(--soft);padding:0 .3rem;border-radius:5px}@media (max-width:760px){#install .g2{grid-template-columns:1fr}}.pay .amt{font-size:2rem;font-weight:800}
+</style>
+</head>
+<body>
+<header class="hero"><div class="in">
+  <div class="brandline"><svg class="logo" viewBox="0 0 512 512"><rect width="512" height="512" rx="96" fill="#fff"/><path d="M256 96 96 224v192h112V304h96v112h112V224z" fill="#0f5c4d"/><rect x="236" y="196" width="40" height="40" rx="6" fill="#d4a017"/></svg>Krish Real Estate · Sales Tracker</div>
+  <h1>Every customer. Every step. Every rupee.</h1>
+  <p>Interactive demo of the sales-tracking app for Bangalore projects — click around: open leads, hold a flat on the seat map, make a tracked call, send a payment link, register a customer.</p>
+  <div class="pills" id="pills"></div>
+  <div class="ctrl"><div class="seg" id="role"><button class="on" data-role="admin">👑 Admin view</button><button data-role="sales">🧑‍💼 Sales view</button></div>
+    <button id="phoneBtn">📱 Phone preview</button><button id="darkBtn">🌙 Dark</button><button onclick="document.getElementById('install').scrollIntoView({behavior:'smooth'})">📦 How to install</button><span class="small" style="opacity:.85">Demo data only · works offline</span></div>
+</div></header>
+<div class="stage" id="stage"><div class="app" id="app">
+  <div class="top"><svg class="logo" style="width:30px;height:30px" viewBox="0 0 512 512"><rect width="512" height="512" rx="96" fill="#fff"/><path d="M256 96 96 224v192h112V304h96v112h112V224z" fill="#0f5c4d"/><rect x="236" y="196" width="40" height="40" rx="6" fill="#d4a017"/></svg><b>Krish Real Estate</b><span class="sp"></span>
+    <div class="who" id="who"></div><div class="av" id="avatar"></div><button class="ib" title="Logout" onclick="toast('Logout – you would return to the mobile-number login')">⏻</button></div>
+  <div class="shell"><nav class="side" id="side"></nav><main id="view"></main></div>
+  <nav class="bnav" id="bnav"></nav>
+</div></div>
+<section class="stage" id="install"><div class="card" style="animation:none">
+  <div class="ct"><h2>📦 How to install the real app</h2><span class="chip ok">~15 minutes</span></div>
+  <div class="g2" style="margin:0">
+    <div><h3>💻 On an office PC (Windows)</h3><ol class="small">
+      <li>Install <b>Node.js LTS</b> from <b>nodejs.org</b> (Next → Next → Finish).</li>
+      <li>Copy the <b>KrishRealEstate</b> folder to the PC (e.g. <code>C:\KrishRealEstate</code>).</li>
+      <li>Double-click <b>start-app.bat</b> and keep the window open.</li>
+      <li>Open <b>http://localhost:3000</b> → create the admin account with your mobile number.</li>
+      <li>Phones on the same Wi-Fi: allow Node.js in Windows Firewall, run <code>ipconfig</code>, open <b>http://&lt;PC IPv4&gt;:3000</b>.</li>
+      <li>Auto-start: put a shortcut to start-app.bat in <code>shell:startup</code>.</li></ol></div>
+    <div><h3>🌍 Online (for field staff &amp; integrations)</h3><ol class="small">
+      <li>Create an <b>Azure Web App</b> (Node 22, Linux) or any VPS.</li>
+      <li>Settings: <code>DATA_DIR=/home/data</code>, <code>COOKIE_SECURE=1</code>, <code>SESSION_SECRET=&lt;random&gt;</code>; startup <code>npm start</code>.</li>
+      <li>Deploy the folder and add your domain with free <b>https</b>.</li>
+      <li>In the app: ☰ More → 🔌 Integrations → enter the public https address.</li>
+      <li>Connect 99acres / MagicBricks / Facebook / Instagram (⚙ Connect), Razorpay keys and Exotel.</li></ol></div>
+    <div><h3>⚙️ First-time setup</h3><ol class="small">
+      <li><b>Projects</b>: name, RERA, possession, <b>rate per sq ft</b>.</li>
+      <li><b>Flats</b>: ➕ Add flats — tower, floors, BHK, area, dimensions, facing.</li>
+      <li><b>Team</b>: add each sales person with their <b>mobile number</b> as login.</li>
+      <li><b>Integrations</b>: one per platform/campaign → separate IDs; use 🧪 Test lead.</li></ol></div>
+    <div><h3>📱 Phones &amp; 💾 backups</h3><ol class="small">
+      <li><b>Android</b>: Chrome → ⋮ → <b>Install app</b>. <b>iPhone</b>: Safari → Share → <b>Add to Home Screen</b>.</li>
+      <li>Back up weekly: double-click <b>backup-data.bat</b> (or <code>npm run backup</code>) and copy the <code>backups</code> folder to Drive.</li>
+      <li>Update: back up → replace app files (keep <code>data</code>) → start again.</li>
+      <li>Full guide: <b>INSTALL.md</b> in the app folder.</li></ol></div>
+  </div></div></section>
+<div class="foot">Krish Real Estate – Sales Tracker · static demo with sample data. The real app stores data securely on your server.</div>
+
+<script>
+// ===================== sample data =====================
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const pick = (a) => a[Math.floor(rnd() * a.length)];
+const h = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const inr = (n) => '₹' + Number(n).toLocaleString('en-IN');
+const inrS = (n) => n >= 1e7 ? `₹${+(n / 1e7).toFixed(2)} Cr` : n >= 1e5 ? `₹${+(n / 1e5).toFixed(2)} L` : inr(n);
+const pct = (x) => x == null ? '—' : Math.round(x * 100) + '%';
+const MOTIF = {
+  leaf: '<path d="M32 10c13 7 19 18 16 30-2 9-9 13-16 13s-14-4-16-13c-3-12 3-23 16-30z"/><path d="M32 17v36M32 30l-7-6M32 38l8-7" stroke="#000" stroke-opacity=".22" stroke-width="2.5" fill="none"/>',
+  peaks: '<path d="M6 52 25 18l10 17 7-10 16 27z"/>',
+  waves: '<circle cx="42" cy="20" r="7"/><path d="M8 36c5-4 9-4 14 0s9 4 14 0 9-4 14 0 6 3 6 3v5s-1-1-6-4-9 4-14 0-9-4-14 0-9 4-14 0z"/><path d="M8 47c5-4 9-4 14 0s9 4 14 0 9-4 14 0 6 3 6 3v5s-1-1-6-4-9 4-14 0-9-4-14 0-9 4-14 0z" opacity=".65"/>',
+};
+const PROJECTS = [
+  { id: 1, name: 'Krish Greens - Whitefield', loc: 'Whitefield', status: 'Under construction', rate: 7200, c: ['#14b8a6', '#065f46'], m: 'leaf', cfg: [['2 BHK', 1180, "38' x 31'"], ['3 BHK', 1620, "45' x 36'"], ['3 BHK', 1650, "46' x 36'"], ['2 BHK', 1210, "39' x 31'"], ['2 BHK', 1180, "38' x 31'"], ['3 BHK', 1600, "44' x 36'"]], floors: 12 },
+  { id: 2, name: 'Krish Heights - Sarjapur Road', loc: 'Sarjapur Road', status: 'Pre-launch', rate: 6500, c: ['#3b82f6', '#1e3a8a'], m: 'peaks', cfg: [['2 BHK', 1080, "36' x 30'"], ['2.5 BHK', 1320, "40' x 33'"], ['3 BHK', 1540, "44' x 35'"], ['2 BHK', 1095, "36' x 30'"], ['2.5 BHK', 1320, "40' x 33'"], ['3 BHK', 1560, "44' x 35'"]], floors: 14 },
+  { id: 3, name: 'Krish Lakeview - Hebbal', loc: 'Hebbal', status: 'Ready to move', rate: 11500, c: ['#06b6d4', '#155e75'], m: 'waves', cfg: [['3 BHK', 1950, "50' x 39'"], ['4 BHK', 2650, "58' x 46'"], ['4 BHK', 2700, "60' x 45'"], ['3 BHK', 2000, "51' x 39'"]], floors: 10 },
+];
+const logo = (p, cls = '') => `<span class="pl ${cls}"><svg viewBox="0 0 64 64"><defs><linearGradient id="g${p.id}${cls}" x2="1" y2="1"><stop stop-color="${p.c[0]}"/><stop offset="1" stop-color="${p.c[1]}"/></linearGradient></defs><rect width="64" height="64" fill="url(#g${p.id}${cls})"/><g fill="#fff">${MOTIF[p.m]}</g></svg></span>`;
+for (const p of PROJECTS) {
+  p.units = [];
+  for (const t of ['A', 'B']) for (let f = p.floors; f >= 1; f--) p.cfg.forEach(([cfg, area, dim], i) => {
+    const r = rnd(); const st = r < 0.13 ? 'bk' : r < 0.19 ? 'hd' : r < 0.22 ? 'bl' : 'av1';
+    p.units.push({ id: `${p.id}${t}${f}${i}`, tower: t, floor: f, no: `${f}${String(i + 1).padStart(2, '0')}`, cfg: f === p.floors && p.id === 3 && i < 2 ? 'Penthouse' : cfg, area: f === p.floors && p.id === 3 && i < 2 ? 3800 : area, dim, face: ['East', 'North', 'West', 'South'][i % 4], st, mine: st === 'hd' && rnd() < .3 });
+  });
+}
+const AGENTS = [
+  { n: 'Ravi Kumar', ph: '9000000011', nw: 26, op: 21, ia: 239, sv: 15, mv: 125, won: 4, val: 47400000, wr: .75, od: 2, un: 16, dis: .72, talk: 10260, calls: 43, conn: .77, fr: 19 },
+  { n: 'Priya Sharma', ph: '9000000012', nw: 24, op: 22, ia: 242, sv: 18, mv: 120, won: 3, val: 35000000, wr: .6, od: 9, un: 16, dis: .52, talk: 9000, calls: 37, conn: .76, fr: 59 },
+  { n: 'Meena Iyer', ph: '9000000014', nw: 22, op: 17, ia: 187, sv: 11, mv: 98, won: 2, val: 27400000, wr: .25, od: 4, un: 8, dis: .61, talk: 9720, calls: 40, conn: .75, fr: 44 },
+  { n: 'Arjun Reddy', ph: '9000000013', nw: 26, op: 21, ia: 60, sv: 4, mv: 30, won: 1, val: 21100000, wr: .33, od: 5, un: 18, dis: .31, talk: 4800, calls: 22, conn: .82, fr: 45 },
+  { n: 'Suresh Gowda', ph: '9000000015', nw: 30, op: 22, ia: 67, sv: 4, mv: 37, won: 1, val: 20800000, wr: .25, od: 2, un: 18, dis: .05, talk: 6540, calls: 28, conn: .86, fr: 78 },
+];
+const STAGES = ['Registered', 'Onboarded', 'Project Explained', 'Floor Plans Shown', 'Pricing Discussed', 'Site Visit Done', 'Negotiation', 'Booked'];
+const INTS = [
+  { k: 'KRE-99A-7K3Q', pf: '99acres', name: '99acres listings', c: 'p99', s: '99', g: 'portal', leads: 18, l30: 8, won: 2, calls: 44, paid: 50000, num: '080 4718 2201', last: '12 min ago' },
+  { k: 'KRE-MB-M4XP', pf: 'MagicBricks', name: 'MagicBricks listings', c: 'pmb', s: 'MB', g: 'portal', leads: 15, l30: 5, won: 1, calls: 28, paid: 25000, num: '080 4718 2202', last: '2 hr ago' },
+  { k: 'KRE-HSG-H2RD', pf: 'Housing.com', name: 'Housing.com', c: 'phs', s: 'H', g: 'portal', leads: 12, l30: 2, won: 0, calls: 35, paid: 25000, num: '080 4718 2203', last: '1 day ago' },
+  { k: 'KRE-FB-F9TB', pf: 'Facebook Lead Ads', name: 'Facebook – Diwali offer', c: 'pfb', s: 'f', g: 'social', leads: 11, l30: 6, won: 0, calls: 26, paid: 50000, num: '080 4718 2204', last: '35 min ago' },
+  { k: 'KRE-IG-G6WA', pf: 'Instagram Lead Ads', name: 'Instagram – Reels campaign', c: 'pig', s: 'IG', g: 'social', leads: 11, l30: 5, won: 1, calls: 27, paid: 25000, num: '080 4718 2205', last: '3 hr ago' },
+  { k: 'KRE-GAD-Q8LN', pf: 'Google Ads', name: 'Google Ads – Search', c: 'pga', s: 'G', g: 'social', leads: 14, l30: 7, won: 2, calls: 45, paid: 852000, num: '080 4718 2206', last: '20 min ago' },
+  { k: 'KRE-WEB-W5EZ', pf: 'Website', name: 'Website property page', c: 'pwb', s: '🌐', g: 'web', leads: 16, l30: 6, won: 1, calls: 52, paid: 25000, num: '080 4718 2207', last: '5 min ago' },
+];
+const intBy = (k) => INTS.find((i) => i.k === k);
+const NAMES = [['Rakesh Menon', 'KRE-99A-7K3Q', 0, 1, '3 BHK', 9500000, 'Ravi Kumar', 'Overdue 2 days', 'dg', true], ['Sneha Rao', 'KRE-FB-F9TB', 2, 1, '2 BHK', 8200000, 'Priya Sharma', 'Today 4:00 pm', 'ok'],
+  ['Kiran Shetty', 'KRE-WEB-W5EZ', 5, 3, '4 BHK', 31000000, 'Ravi Kumar', 'Tomorrow', 'gr'], ['Fatima Gupta', 'KRE-IG-G6WA', 7, 1, '3 BHK', 11170000, 'Ravi Kumar', '', 'gr'],
+  ['Imran Bhat', 'KRE-HSG-H2RD', 4, 2, '2.5 BHK', 8700000, 'Meena Iyer', 'Overdue 4 days', 'dg'], ['Lakshmi Joshi', 'KRE-GAD-Q8LN', 6, 3, '3 BHK', 22400000, 'Priya Sharma', 'Today 6:30 pm', 'ok'],
+  ['Vikram Rao', 'KRE-MB-M4XP', 3, 1, '3 BHK', 11800000, 'Arjun Reddy', 'No follow-up', 'wn'], ['Ananya Menon', 'KRE-FB-F9TB', 5, 2, '3 BHK', 10100000, 'Meena Iyer', 'Friday', 'gr'],
+  ['Aditya Shetty', 'KRE-99A-7K3Q', 6, 1, '2 BHK', 8600000, 'Suresh Gowda', 'Overdue 5 days', 'dg'], ['Diya Pillai', 'KRE-IG-G6WA', 1, 2, '2 BHK', 7400000, 'Arjun Reddy', 'No follow-up', 'wn'],
+  ['Neha Nair', 'KRE-GAD-Q8LN', 5, 3, '4 BHK', 30500000, 'Suresh Gowda', 'Tomorrow', 'gr'], ['Rohan Patel', 'KRE-WEB-W5EZ', 2, 1, '2 BHK', 8400000, 'Ravi Kumar', 'Today 11:00 am', 'ok']];
+const OCC = ['Salaried - IT/ITES', 'Business Owner', 'Salaried - Non-IT', 'Self-employed Professional'];
+let LEADS = NAMES.map(([n, src, st, pid, cfg, bud, ag, fu, fuc, inc], i) => ({
+  id: 100 + i, name: n, phone: String(9845000000 + Math.floor(rnd() * 999999)), src, stage: st, status: st === 7 ? 'won' : 'open', pid, cfg, budget: bud, agent: ag, fu, fuc, incomplete: !!inc,
+  occ: inc ? '' : pick(OCC), income: inc ? null : 1800000 + Math.floor(rnd() * 40) * 100000, gender: inc ? '' : pick(['Male', 'Female']), nat: inc ? '' : pick(['Indian', 'Indian', 'NRI (Indian citizen abroad)']),
+  addr: inc ? '' : `${Math.floor(rnd() * 300)}, ${pick(['HSR Layout', 'Koramangala', 'Indiranagar', 'JP Nagar', 'Hebbal'])}, Bangalore`, last: `${1 + Math.floor(rnd() * 20)} hr ago`,
+  journey: [], campaign: src.startsWith('KRE-FB') || src.startsWith('KRE-IG') ? 'Diwali offer – 3 BHK' : '',
+}));
+for (const l of LEADS) {
+  const j = [['🆕 Registered', `Lead received from ${intBy(l.src).name} (${l.src}). Auto-assigned to ${l.agent}.`, '12 Dec, 10:05 am', 'System']];
+  const notes = ['Introduced company, understood family size and requirement.', 'Explained amenities, RERA status and possession timeline.', 'Shared floor plans, customer liked east-facing units.', 'Shared cost sheet with all-inclusive pricing and payment plan.', 'Customer visited site with family, checked model flat.', 'Discussed floor-rise discount; comparing with another builder.', 'Booked unit, token received.'];
+  for (let s = 1; s <= l.stage; s++) { j.push(['📞 Call', `Outbound tracked call · ${2 + s}m ${10 + s * 7}s · ${l.agent}`, `${12 + s} Dec, ${9 + s}:20 am`, l.agent]); j.push([s === 7 ? '🎉 Booked' : '➡️ Stage moved', `${STAGES[s - 1]} → ${STAGES[s]}: ${notes[s - 1]}`, `${12 + s} Dec, ${10 + s}:05 am`, l.agent]); }
+  l.journey = j.reverse();
+}
+let CALLS = [['Rakesh Menon', 'o', 'Answered', 245, 'Ravi Kumar', 'KRE-99A-7K3Q', 'Discussed loan options and site visit on Sunday', true], ['Caller 9845099887', 'i', 'Missed', 0, '—', 'KRE-99A-7K3Q', '', false],
+  ['Sneha Rao', 'i', 'Answered', 185, 'Priya Sharma', 'KRE-FB-F9TB', 'Asked for 2 BHK price list', true], ['Imran Bhat', 'o', 'No answer', 0, 'Meena Iyer', 'KRE-HSG-H2RD', '', false],
+  ['Lakshmi Joshi', 'o', 'Answered', 389, 'Priya Sharma', 'KRE-GAD-Q8LN', 'Negotiated floor rise; sending revised quote', true], ['Vikram Rao', 'o', 'Busy', 0, 'Arjun Reddy', 'KRE-MB-M4XP', '', false],
+  ['Kiran Shetty', 'i', 'Answered', 512, 'Ravi Kumar', 'KRE-WEB-W5EZ', 'Confirmed 4 BHK site visit Saturday 11 am', true], ['Diya Pillai', 'i', 'Missed', 0, '—', 'KRE-IG-G6WA', '', false],
+  ['Neha Nair', 'o', 'Answered', 301, 'Suresh Gowda', 'KRE-GAD-Q8LN', 'Shared payment plan', true]].map((c, i) => ({ id: i, lead: c[0], dir: c[1], st: c[2], dur: c[3], ag: c[4], src: c[5], note: c[6], rec: c[7], when: `${21 - Math.floor(i / 3)} Dec, ${11 - i % 5}:${10 + i * 4} am` }));
+let PAYS = [['Fatima Gupta', 'Booking amount (10%)', 1117000, 'Paid', 'KRE-IG-G6WA', 'UPI', 'pay_N8XK2Q'], ['Kiran Shetty', 'Booking token', 25000, 'Paid', 'KRE-WEB-W5EZ', 'Card', 'pay_N8XQ7A'],
+  ['Lakshmi Joshi', 'Booking token', 51000, 'Awaiting payment', 'KRE-GAD-Q8LN', '', ''], ['Arjun NRI', 'EOI amount', 25000, 'Paid', 'KRE-FB-F9TB', 'UPI', 'pay_XYZ1'],
+  ['Neha Nair', 'Booking amount (10%)', 2970000, 'Paid', 'KRE-GAD-Q8LN', 'Netbanking', 'pay_N7RB1C'], ['Rakesh Menon', 'Site visit token', 51000, 'Awaiting payment', 'KRE-99A-7K3Q', '', '']]
+  .map(([n, p, a, s, src, m, ref], i) => ({ id: i, lead: n, purpose: p, amt: a, st: s, src, m, ref, when: `${20 - i} Dec 2026` }));
+
+// ===================== state, helpers =====================
+const S = { role: 'admin', page: 'dashboard', lead: null, proj: 1, tower: 'A', cfg: '', tab: 'over' };
+const NAV = { admin: [['dashboard', '📊', 'Dashboard'], ['leads', '👥', 'Leads'], ['flats', '🪑', 'Flats'], ['calls', '📞', 'Calls'], ['payments', '💳', 'Payments'], ['integrations', '🔌', 'Integrations'], ['team', '🧑‍💼', 'Team']],
+  sales: [['home', '🏠', 'Home'], ['leads', '👥', 'My Leads'], ['flats', '🪑', 'Flats'], ['calls', '📞', 'Calls'], ['register', '➕', 'Register'], ['payments', '💳', 'Payments']] };
+const $ = (s, r = document) => r.querySelector(s);
+const view = $('#view');
+function toast(m) { const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 2600); }
+function modal(html) { const b = document.createElement('div'); b.className = 'mb'; b.innerHTML = `<div class="md">${html}</div>`; b.addEventListener('click', (e) => { if (e.target === b || e.target.closest('[data-x]')) b.remove(); }); document.body.appendChild(b); return b; }
+const kpi = (c, i, l, v, s = '') => `<div class="kpi" style="--k:${c}"><i>${i}</i><div class="l">${l}</div><div class="v" data-count="${typeof v === 'number' ? v : ''}">${typeof v === 'number' ? 0 : v}</div><div class="s">${s}</div></div>`;
+const bars = (rows, cls = '', ext = (r) => '') => { const mx = Math.max(...rows.map((r) => r[1]), 1); return `<div class="bars">${rows.map((r) => `<div class="br"><span class="lb" title="${h(r[0])}">${h(r[0])}</span><div class="bar ${cls}"><span data-w="${r[1] / mx * 100}"></span></div><span class="small"><b>${r[1]}</b>${ext(r)}</span></div>`).join('')}</div>`; };
+const ring = (frac, label, c1 = '#f0b429', c2 = '#f97316') => { const C = 251.3; return `<div class="ring"><svg viewBox="0 0 100 100"><defs><linearGradient id="rg${c1.slice(1)}"><stop stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient></defs><circle cx="50" cy="50" r="40" fill="none" stroke="var(--line)" stroke-width="10"/><circle class="pg" cx="50" cy="50" r="40" fill="none" stroke="url(#rg${c1.slice(1)})" stroke-width="10" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C}" data-off="${C * (1 - frac)}"/></svg><div class="c"><b>${Math.round(frac * 100)}%</b><span>${label}</span></div></div>`; };
+const plat = (k) => { const i = intBy(k); return i ? `<span class="chip gr" style="padding-left:.15rem"><i class="plat ${i.c}">${i.s}</i>${h(i.name)}</span>` : ''; };
+const sc = (v) => v >= .7 ? 'good' : v >= .4 ? 'mid' : 'bad';
+const proj = (id) => PROJECTS.find((p) => p.id === id);
+function animate() {
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    view.querySelectorAll('[data-w]').forEach((e) => { e.style.width = e.dataset.w + '%'; });
+    view.querySelectorAll('[data-hh]').forEach((e) => { e.style.height = e.dataset.hh + '%'; });
+    view.querySelectorAll('[data-off]').forEach((e) => { e.style.strokeDashoffset = e.dataset.off; });
+  }));
+  view.querySelectorAll('[data-count]').forEach((e) => {
+    const t = Number(e.dataset.count); if (!e.dataset.count) return; const t0 = performance.now(); const fmt = e.dataset.fmt;
+    const step = (now) => { const k = Math.min((now - t0) / 1000, 1); const v = t * (1 - Math.pow(1 - k, 4)); e.textContent = fmt === 'inr' ? inrS(v) : fmt === 'pct' ? Math.round(v) + '%' : Math.round(v).toLocaleString('en-IN'); if (k < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  });
+  view.querySelectorAll('.card,.kpi,.li').forEach((e, i) => { e.style.animationDelay = Math.min(i, 12) * 45 + 'ms'; });
+}
+
+// ===================== pages =====================
+const PAGES = {
+  dashboard() {
+    const tot = { est: 8330000000, act: 150300000 };
+    return `<div class="ph"><h1>Dashboard</h1><span class="chip ok pulse">Live</span></div>
+    <div class="row" style="margin-bottom:1rem"><select style="width:auto"><option>Last 30 days</option><option>Last 90 days</option></select><select style="width:auto"><option>👥 Whole team</option>${AGENTS.map((a) => `<option>${a.n}</option>`)}</select><select style="width:auto"><option>🏢 All projects</option>${PROJECTS.map((p) => `<option>${p.name}</option>`)}</select></div>
+    <div class="kpis">${kpi('#14a085', '✨', 'New leads', 50, '2 booked · 5 lost')}${kpi('#f59e0b', '🏆', 'Bookings in period', 4, '₹5.75 Cr')}${kpi('#059669', '📈', 'Lead → booking', '8%', 'avg 15 days to book')}${kpi('#0e7490', '💼', 'Open pipeline', 102, '₹162 Cr budget')}
+      ${kpi('#e11d48', '⏰', 'Overdue follow-ups', 22)}${kpi('#d97706', '💤', 'Untouched 7+ days', 76)}${kpi('#d97706', '🗓️', 'No next step', 39)}${kpi('#7c3aed', '📞', 'Interactions', 418, 'calls, meetings, visits')}</div>
+    <div class="card"><div class="ct"><h2>💡 Insights</h2></div><ul class="ins">
+      <li>🎯 <b>Referral</b> is your best-converting source (30% of 20 leads booked). Consider shifting ad spend here.</li>
+      <li>⏱️ Only <b>22%</b> of portal / social-media leads were called within 15 minutes; <b>8</b> were never called.</li>
+      <li>⚠️ <b>Suresh Gowda</b> keeps only 5% of open leads on track (2 overdue, 18 untouched). Review with him.</li>
+      <li>🏷️ <b>Suresh Gowda</b> gives the biggest discounts: 7.3% below list price.</li>
+      <li>🔥 <b>Krish Greens - Whitefield</b> has the most hot buyers (19 at site visit / negotiation).</li>
+      <li>🕳️ Biggest funnel leak: 40% of customers stop between <b>Pricing Discussed</b> and <b>Site Visit Done</b>.</li></ul></div>
+    <div class="card"><div class="ct"><h2>💰 Earnings — actual vs estimated</h2></div><p class="small muted">Estimated = every flat at list price (area × rate per sq ft). Actual = real booking amounts.</p>
+      <div class="row" style="gap:1.2rem;align-items:center">${ring(tot.act / tot.est, 'achieved')}<div class="es">
+        <div><span>Estimated</span><b data-count="${tot.est}" data-fmt="inr">0</b></div><div><span>Actual</span><b data-count="${tot.act}" data-fmt="inr">0</b></div><div><span>Earned this month</span><b>₹8.79 Cr</b></div>
+        <div><span>Unsold stock</span><b>₹809 Cr</b></div><div style="background:var(--dsoft)"><span>Discount vs list</span><b class="bad">5%</b></div><div><span>Flats booked</span><b>10 / 680</b></div></div></div>
+      ${PROJECTS.map((p, i) => `<div class="row mt" style="gap:.8rem">${logo(p)}<div class="sp"><b>${p.name}</b> <span class="small muted">${inr(p.rate)}/sq ft</span><div class="bar g mt" style="margin-top:.35rem"><span data-w="${[2, 1, 3][i] * 8}"></span></div><div class="small muted">${['₹7.07 Cr of ₹242 Cr · 4% discount', '₹67.7 L of ₹262 Cr · 4% discount', '₹6.44 Cr of ₹327 Cr · 6% discount'][i]}</div></div></div>`).join('')}</div>
+    <div class="card"><div class="ct"><h2>🏢 Projects</h2></div><div class="g2" style="grid-template-columns:repeat(auto-fill,minmax(250px,1fr));margin:0">${PROJECTS.map((p) => { const b = p.units.filter((u) => u.st === 'bk').length; return `<div class="card" style="margin:0"><div class="row">${logo(p)}<div><b>${p.name}</b><div class="small muted">📍 ${p.loc} · ${p.status}</div></div></div>
+      <div class="row mt" style="gap:1rem">${ring(b / p.units.length, `${b}/${p.units.length} sold`, p.c[0], p.c[1])}<div class="small">Rate <b>${inr(p.rate)}/sq ft</b><br>${[...new Set(p.cfg.map((c) => c[0]))].join(', ')}<br><span class="chip ok">${p.units.filter((u) => u.st === 'av1').length} flats free</span></div></div></div>`; }).join('')}</div></div>
+    <div class="card"><div class="ct"><h2>🧑‍💼 Sales team scorecard</h2></div><div class="tw"><table><thead><tr><th>Sales person</th><th class="n">New / open</th><th class="n hidem">Interactions</th><th class="n hidem">Site visits</th><th class="n">Booked</th><th class="n">Win rate</th><th class="n hidem">Overdue / untouched</th><th>Discipline</th></tr></thead><tbody>
+      ${AGENTS.map((a) => `<tr><td><b style="color:var(--brand2)">${a.n}</b><div class="small muted">${a.ph}</div></td><td class="n">${a.nw} / ${a.op}</td><td class="n hidem">${a.ia}</td><td class="n hidem">${a.sv}</td><td class="n"><b>${a.won}</b><div class="small muted">${inrS(a.val)}</div></td><td class="n">${pct(a.wr)}</td><td class="n hidem"><span class="chip dg">${a.od}</span> / <span class="chip wn">${a.un}</span></td><td><b class="${sc(a.dis)}">${pct(a.dis)}</b><div class="meter"><span data-w="${a.dis * 100}" style="background:${a.dis >= .7 ? '#10b981' : a.dis >= .4 ? '#f59e0b' : '#f43f5e'}"></span></div></td></tr>`).join('')}</tbody></table></div></div>
+    <div class="g2"><div class="card"><div class="ct"><h2>🔻 Sales funnel</h2></div>${bars(STAGES.map((s, i) => [s, [124, 122, 113, 107, 84, 55, 30, 8][i]]))}</div>
+      <div class="card"><div class="ct"><h2>📣 Lead sources</h2></div>${bars([['Google Ads', 21], ['Website', 18], ['99acres', 18], ['MagicBricks', 15], ['Housing.com', 12], ['Facebook Ads', 11], ['Instagram Ads', 11], ['Referral', 20]], '', () => ' leads')}</div>
+      <div class="card"><div class="ct"><h2>💰 Customer income</h2></div>${bars([['< ₹10 L', 16], ['₹10–25 L', 40], ['₹25–50 L', 40], ['₹50 L–1 Cr', 24], ['> ₹1 Cr', 4]], 'v')}</div>
+      <div class="card"><div class="ct"><h2>🏠 Configuration demand</h2></div>${bars([['3 BHK', 55], ['2 BHK', 23], ['2.5 BHK', 18], ['4 BHK', 13], ['1 BHK', 15]], 'g')}</div></div>`;
+  },
+  home() {
+    const mine = LEADS.filter((l) => l.agent === 'Ravi Kumar');
+    return `<div class="ph"><h1>Hi <span style="background:var(--grad);-webkit-background-clip:text;color:transparent">Ravi</span> 👋</h1><button class="p" data-go="register">➕ Register customer</button></div>
+    <div class="kpis">${kpi('#e11d48', '⏰', 'Overdue follow-ups', 2, 'Call these first')}${kpi('#2563eb', '📅', 'Due today', 3)}${kpi('#d97706', '💤', 'Untouched 7+ days', 16)}${kpi('#0e7490', '👥', 'Open leads', 21)}
+      ${kpi('#f59e0b', '🏆', 'Bookings', 4, '₹4.74 Cr')}${kpi('#7c3aed', '✨', 'New (30 days)', 10)}${kpi('#14a085', '📞', 'Calls (7 days)', 26)}${kpi('#059669', '⏱', 'Talk time', '2h 51m')}</div>
+    <div class="card" style="border-left:4px solid var(--danger)"><div class="ct"><h2>📵 Calls needing action</h2><span class="chip dg">2</span></div>
+      <div class="row" style="padding:.5rem 0;border-bottom:1px dashed var(--line)"><div class="sp"><b>Caller 9845099887</b> <span class="chip dg pulse">Missed 12 min ago</span><div class="small muted">via 99acres listings · 080 4718 2201</div></div><button class="sm ok" data-act="call" data-id="100">📞 Call back</button></div>
+      <div class="row" style="padding:.5rem 0"><div class="sp"><b>Rohan Patel</b> <span class="chip gd">Outcome not logged</span><div class="small muted">Called 40 min ago</div></div><button class="sm p" data-act="outcome" data-id="111">Log result</button></div></div>
+    <div class="card"><div class="ct"><h2>⏰ Today's follow-ups</h2></div>${mine.map(leadItem).join('')}</div>`;
+  },
+  leads() {
+    const list = (S.role === 'sales' ? LEADS.filter((l) => l.agent === 'Ravi Kumar') : LEADS).filter((l) => !S.q || (l.name + l.phone).toLowerCase().includes(S.q.toLowerCase())).filter((l) => !S.src || l.src === S.src);
+    return `<div class="ph"><h1>${S.role === 'admin' ? 'All leads' : 'My leads'}</h1>${S.role === 'admin' ? '<button onclick="toast(\'CSV downloaded (demo)\')">⬇️ Export CSV</button>' : ''}<button class="p" data-go="register">➕ Register</button></div>
+    <div class="row" style="margin-bottom:.8rem"><input id="q" placeholder="🔍 Search name or phone" value="${h(S.q || '')}" style="flex:2;min-width:180px"><select id="srcf" style="flex:1;min-width:150px"><option value="">All sources</option>${INTS.map((i) => `<option value="${i.k}"${S.src === i.k ? ' selected' : ''}>${i.name}</option>`)}</select></div>
+    <p class="small muted">${list.length} leads</p>${list.map(leadItem).join('') || '<div class="card muted">No leads match.</div>'}`;
+  },
+  lead() {
+    const l = LEADS.find((x) => x.id === S.lead); const p = proj(l.pid); const i = intBy(l.src);
+    const held = p.units.find((u) => u.heldFor === l.id);
+    const d = (k, v) => `<div><span class="k">${k}</span><span class="vv">${v || '—'}</span></div>`;
+    return `<div class="ph">${logo(p)}<h1>${h(l.name)}</h1><span class="chip ${l.status === 'won' ? 'ok' : ''}">${l.status === 'won' ? '🎉 Booked' : STAGES[l.stage]}</span></div>
+    <div class="card"><div class="row"><button class="p" data-act="call" data-id="${l.id}">📞 Tracked call</button><button onclick="toast('Opens WhatsApp chat (demo)')">💬 WhatsApp</button><button onclick="toast('Opens email (demo)')">✉️ Email</button></div>
+      <div class="stepper">${STAGES.map((s, k) => `<span class="${k <= l.stage ? 'd' : ''}" title="${s}"></span>`).join('')}</div>
+      <div class="small muted">Stage ${l.stage + 1} of 8: <b>${STAGES[l.stage]}</b></div>
+      ${i ? `<p class="small row" style="gap:.4rem">${plat(l.src)}<span class="muted">ID ${i.k}${l.campaign ? ` · campaign “${l.campaign}”` : ''} · first call after 6 min</span></p>` : ''}
+      ${l.incomplete ? `<div class="warnb">⚠ Registration incomplete — capture gender, nationality, occupation, address and income before moving the deal forward. <a data-act="complete" data-id="${l.id}"><b>Complete now →</b></a></div>` : ''}
+      <p class="small">Assigned to <b>${l.agent}</b> · Last activity ${l.last} · <span class="chip ${l.fuc}">${l.fu || 'Follow-up planned'}</span></p>
+      ${l.status === 'open' ? `<div class="row"><button class="p" data-act="log" data-id="${l.id}">📝 Log interaction</button><button data-act="stage" data-id="${l.id}">➡️ Move stage</button><button data-act="pay" data-id="${l.id}">💳 Request payment</button><button class="ok" data-act="book" data-id="${l.id}">🎉 Mark booked</button>${S.role === 'admin' ? '<button onclick="toast(\'Reassign to another sales person (demo)\')">🔁 Reassign</button>' : ''}</div>` : ''}</div>
+    <div class="g2"><div class="card"><div class="ct"><h2>👤 Customer details</h2></div><div class="dl">${d('Mobile', l.phone)}${d('Gender', l.gender)}${d('Nationality', l.nat)}${d('Occupation', l.occ)}${d('Annual income', l.income ? inrS(l.income) : '')}${d('Address', l.addr)}${d('Project', p.name)}${d('Configuration', l.cfg)}${d('Budget', inrS(l.budget))}${d('Lead source', i?.pf)}</div></div>
+      <div class="card"><div class="ct"><h2>🪑 Flat</h2>${l.status === 'open' && !held ? `<button class="sm p" data-act="choose" data-id="${l.id}">Choose / hold a flat</button>` : ''}</div>
+        ${held ? `<div><b>${p.name} · ${held.tower}-${held.no}</b> <span class="chip wn">On hold 48 h</span><div class="small muted">${held.cfg} · ${held.area} sq ft · ${held.dim} · ${held.face} facing</div><div class="small">List price <b>${inrS(held.area * p.rate)}</b></div></div>`
+        : l.status === 'won' ? `<div><b>${p.name} · A-1506</b> <span class="chip gr">Booked</span><div class="small">List ₹1.15 Cr · booked at ₹1.12 Cr (3% discount)</div></div>` : '<div class="small muted">No flat selected yet — hold one for 48 hours from the seat map.</div>'}</div>
+      <div class="card"><div class="ct"><h2>📞 Calls</h2><span class="chip">${CALLS.filter((c) => c.lead === l.name).length} calls</span></div>${CALLS.filter((c) => c.lead === l.name).map(callRow).join('') || '<div class="small muted">No calls yet — use 📞 Tracked call.</div>'}</div>
+      <div class="card"><div class="ct"><h2>💳 Payments</h2></div>${PAYS.filter((x) => x.lead === l.name).map(payRow).join('') || '<div class="small muted">No payments yet. Send a secure payment link.</div>'}</div></div>
+    <div class="card"><div class="ct"><h2>🧭 Journey</h2><span class="chip">${l.journey.length} events</span></div><ul class="tl">${l.journey.map(([t, n, w, by]) => `<li><div class="small"><b>${t}</b> <span class="muted">${w} · ${by}</span></div><div class="n">${h(n)}</div></li>`).join('')}</ul></div>`;
+  },
+  register() {
+    return `<div class="ph"><h1>Register new customer</h1></div><form class="card" id="regf"><p class="small muted">This customer will be assigned to you. Every step you take is recorded for the admin.</p>
+    <div class="g2" style="margin:0"><label>Full name *<input name="name" required placeholder="e.g. Anil Kumar"></label><label>Mobile number *<input name="phone" required inputmode="tel" placeholder="10-digit mobile"></label>
+    <label>Gender *<select name="gender"><option>Male</option><option>Female</option><option>Other</option></select></label><label>Nationality *<select name="nat"><option>Indian</option><option>NRI (Indian citizen abroad)</option><option>OCI / PIO</option><option>Foreign National</option></select></label>
+    <label>Occupation *<select name="occ">${OCC.map((o) => `<option>${o}</option>`)}</select></label><label>Annual income (₹) *<input name="income" type="number" value="2400000"></label>
+    <label style="grid-column:1/-1">Address *<textarea name="addr">12, 4th Cross, Indiranagar, Bangalore</textarea></label>
+    <label>Lead source *<select name="src">${INTS.map((i) => `<option value="${i.k}">${i.pf}</option>`)}<option value="">Walk-in</option></select></label><label>Project<select name="pid">${PROJECTS.map((p) => `<option value="${p.id}">${p.name}</option>`)}</select></label>
+    <label>Configuration<select name="cfg"><option>2 BHK</option><option selected>3 BHK</option><option>4 BHK</option></select></label><label>Budget (₹)<input name="budget" type="number" value="11000000"></label></div>
+    <button class="p" type="submit">Register customer</button></form>`;
+  },
+  flats() {
+    const p = proj(S.proj); const tu = p.units.filter((u) => u.tower === S.tower);
+    const cnt = (st) => p.units.filter((u) => u.st === st).length; const cfgs = [...new Set(p.units.map((u) => u.cfg))];
+    const floors = [...new Set(tu.map((u) => u.floor))];
+    const seat = (u) => `<button class="seat ${u.st}${u.mine ? ' mine' : ''}${S.cfg && u.cfg !== S.cfg ? ' dim' : ''}" data-seat="${u.id}" title="${u.tower}-${u.no} · ${u.cfg} · ${u.area} sq ft"><b>${u.cfg === 'Penthouse' ? 'PH' : u.cfg.replace(' BHK', 'B')}</b><span>${u.no}</span><i style="font-style:normal;font-size:.55rem;opacity:.7">${u.area} ft²</i></button>`;
+    return `<div class="ph"><h1>🪑 Flats</h1>${S.role === 'admin' ? '<button class="p" onclick="toast(\'Add flats: tower, floor range and layout of one floor (demo)\')">➕ Add flats</button>' : ''}</div>
+    ${S.holdFor ? `<div class="card" style="background:var(--grad);color:#fff">🎯 Choosing a flat for <b>${h(LEADS.find((l) => l.id === S.holdFor).name)}</b> — tap a green flat to hold it for 48 hours.</div>` : ''}
+    <div class="row" style="overflow:auto;flex-wrap:nowrap;padding-bottom:.4rem;margin-bottom:.6rem">${PROJECTS.map((x) => `<span class="ptab${x.id === p.id ? ' on' : ''}" data-proj="${x.id}">${logo(x, 's')}${x.name}</span>`).join('')}</div>
+    <div class="card"><div class="ct"><h2 class="row">${logo(p, 's')} ${p.name}</h2><span class="chip gd">${inr(p.rate)} / sq ft</span></div>
+      <div class="stats"><div><span>Total</span><b>${p.units.length}</b></div><div style="background:var(--osoft)"><span>Available</span><b>${cnt('av1')}</b></div><div style="background:var(--wsoft)"><span>On hold</span><b>${cnt('hd')}</b></div><div><span>Booked</span><b>${cnt('bk')}</b></div><div><span>Blocked</span><b>${cnt('bl')}</b></div></div>
+      <div class="row" style="margin-bottom:.6rem"><button class="sm ${S.cfg ? '' : 'p'}" data-cfg="">All types</button>${cfgs.map((c) => { const all = p.units.filter((u) => u.cfg === c); return `<button class="sm ${S.cfg === c ? 'p' : ''}" data-cfg="${c}"><b>${c}</b>&nbsp;· ${all.filter((u) => u.st === 'av1').length}/${all.length} free · ${Math.min(...all.map((u) => u.area))}–${Math.max(...all.map((u) => u.area))} sq ft</button>`; }).join('')}</div>
+      <div class="small muted row" style="gap:.9rem;margin-bottom:.6rem"><span><i class="lg av1"></i>Available</span><span><i class="lg hd"></i>On hold</span><span><i class="lg bk"></i>Booked</span><span><i class="lg bl"></i>Blocked</span><span><i class="lg" style="border-color:var(--gold);box-shadow:0 0 0 2px var(--gold)"></i>Your customer</span></div>
+      <div class="tabs">${['A', 'B'].map((t) => `<button class="${t === S.tower ? 'on' : ''}" data-tower="${t}">Tower ${t} · ${p.units.filter((u) => u.tower === t && u.st === 'av1').length} free</button>`).join('')}</div>
+      <div class="seats-wrap"><div class="srow"><span class="fl"></span><div class="chip" style="flex:1;justify-content:center;min-width:300px">🏢 Tower ${S.tower} · top floor ↑</div></div>
+      ${floors.map((f) => { const r = tu.filter((u) => u.floor === f); const hf = Math.ceil(r.length / 2); return `<div class="srow"><span class="fl">F${f}</span>${r.slice(0, hf).map(seat).join('')}<span class="aisle"></span>${r.slice(hf).map(seat).join('')}</div>`; }).join('')}
+      <div class="srow"><span class="fl"></span><div class="chip gr" style="flex:1;justify-content:center;min-width:300px">🚪 Entrance / lobby</div></div></div></div>`;
+  },
+  calls() {
+    const hh = Array.from({ length: 30 }, () => [3 + Math.floor(rnd() * 9), Math.floor(rnd() * 4)]);
+    return `<div class="ph"><h1>📞 Calls</h1><span class="chip gd">🎙 Tracked line (Exotel) or manual logging</span></div>
+    <div class="kpis">${kpi('#14a085', '📞', 'Calls', 187)}${kpi('#059669', '✅', 'Connected', '71%', '133 answered')}${kpi('#7c3aed', '⏱', 'Talk time', 672, 'minutes')}${kpi('#e11d48', '📵', 'Missed, not called back', 14)}</div>
+    ${S.role === 'admin' ? `<div class="card"><div class="ct"><h2>🧑‍💼 Executive call tracking</h2></div><p class="small muted">First response = time from a portal / social lead arriving to the executive's first call.</p><div class="tw"><table><thead><tr><th>Executive</th><th class="n">Calls</th><th>Connect rate</th><th class="n">Talk time</th><th class="n">First response</th><th class="n hidem">Never called</th></tr></thead><tbody>
+      ${AGENTS.map((a) => `<tr><td><b style="color:var(--brand2)">${a.n}</b></td><td class="n">${a.calls}</td><td><b class="${sc(a.conn)}">${pct(a.conn)}</b><div class="meter"><span data-w="${a.conn * 100}" style="background:#10b981"></span></div></td><td class="n"><b>${Math.floor(a.talk / 3600)}h ${Math.round(a.talk % 3600 / 60)}m</b></td><td class="n"><b class="${a.fr <= 15 ? 'good' : a.fr <= 60 ? 'mid' : 'bad'}">${a.fr < 60 ? a.fr + ' min' : (a.fr / 60).toFixed(1) + ' h'}</b></td><td class="n hidem"><span class="chip dg">${1 + a.n.length % 2}</span></td></tr>`).join('')}</tbody></table></div></div>` : ''}
+    <div class="g2"><div class="card"><div class="ct"><h2>📈 Daily calls</h2></div><div class="cbars">${hh.map(([a, m]) => `<div><span data-hh="${m / 13 * 100}" style="background:#fda4af"></span><span data-hh="${a / 13 * 100}" style="background:linear-gradient(180deg,#14a085,#0e7490)"></span></div>`).join('')}</div><div class="small muted mt">🟩 Answered · 🟥 Not connected</div></div>
+      <div class="card"><div class="ct"><h2>📲 Inbound calls by platform</h2></div><p class="small muted">Which tracking number the customer called.</p>${bars(INTS.map((i) => [i.name, Math.round(i.calls / 4)]))}</div></div>
+    <div class="card"><div class="ct"><h2>🗂 Call log</h2></div><div class="scroll">${CALLS.map(callRow).join('')}</div></div>`;
+  },
+  payments() {
+    return `<div class="ph"><h1>💳 Payments</h1><span class="chip ok">Live · Razorpay (UPI / Card / Net banking)</span></div>
+    <div class="kpis">${kpi('#f59e0b', '💰', 'Received', '₹41.37 L', '4 payments')}${kpi('#d97706', '⏳', 'Awaiting payment', 2, '₹1.02 L')}${kpi('#14a085', '🔗', 'Links sent (30 d)', 9)}${kpi('#2563eb', '🧾', 'Avg booking token', '₹35,000')}</div>
+    <div class="g2"><div class="card"><div class="ct"><h2>📣 Received by lead source</h2></div>${bars([['Google Ads – Search', 30], ['Instagram – Reels', 11], ['Facebook – Diwali', 1], ['Website page', 1]], 'g', (r) => ' L')}</div>
+      <div class="card"><div class="ct"><h2>ℹ️ How it works</h2></div><p class="small">Sales person opens a customer → <b>💳 Request payment</b> → shares the secure link on WhatsApp. Customers on your <b>property page</b> can also pay a booking token directly. Every payment is matched to the customer, the sales person and the platform they came from.</p><button class="p" onclick="payPage()">👀 See the customer's payment page</button></div></div>
+    <div class="card"><div class="ct"><h2>All payments</h2></div>${PAYS.map(payRow).join('')}</div>`;
+  },
+  integrations() {
+    const grp = [['portal', '🏘 Property portals'], ['social', '📣 Social media & ads'], ['web', '🌐 Website']];
+    return `<div class="ph"><h1>🔌 Integrations</h1><button class="p" onclick="toast('Add integration: choose platform, name, project and who gets the leads (demo)')">➕ Add integration</button></div>
+    <p class="small muted">Each platform gets its own <b>unique ID</b>, lead link, tracking link and tracking phone number — every lead, call and payment is tagged with where it came from.</p>
+    ${grp.map(([g, t]) => `<h2 style="margin:1.1rem 0 .6rem">${t}</h2><div class="ig">${INTS.filter((i) => i.g === g).map((i) => `<div class="card"><div class="row"><i class="plat big ${i.c}">${i.s}</i><div class="sp"><b>${i.name}</b><div class="small muted">${i.pf}</div></div><span class="chip ok">Connected</span></div>
+      <div class="idbox"><span class="small muted">Unique ID</span><code>${i.k}</code><button class="sm" onclick="toast('Copied ${i.k}')">Copy</button></div>
+      <div class="es" style="grid-template-columns:repeat(3,1fr)"><div><span>Leads 30 d</span><b>${i.l30}</b></div><div><span>Total</span><b>${i.leads}</b></div><div><span>Booked</span><b>${i.won}</b></div><div><span>Calls</span><b>${i.calls}</b></div><div><span>Payments</span><b>${inrS(i.paid)}</b></div><div><span>Last</span><b class="small">${i.last}</b></div></div>
+      <p class="small muted">☎ Tracking number <b>${i.num}</b> · leads shared round-robin</p><div class="row"><button class="sm p" data-conn="${i.k}">⚙ Connect</button><button class="sm" onclick="S.src='${i.k}';go('leads')">👥 Leads</button><button class="sm" data-testlead="${i.k}">🧪 Test lead</button></div></div>`).join('')}</div>`).join('')}
+    <div class="g2 mt"><div class="card"><div class="ct"><h2>💳 Payment gateway</h2><span class="chip ok">Razorpay live</span></div><p class="small">Key ID, secret and webhook secret are stored securely. Webhook: <code>https://crm.krishrealestate.in/hooks/razorpay</code></p></div>
+      <div class="card"><div class="ct"><h2>☎ Call tracking</h2><span class="chip ok">Exotel</span></div><p class="small">Calls are bridged from the executive's phone, recorded and logged automatically. Unknown callers on a tracking number become new leads tagged with that platform.</p></div></div>`;
+  },
+  team() {
+    return `<div class="ph"><h1>Team</h1><button class="p" onclick="toast('Add sales person with mobile number login (demo)')">➕ Add sales person</button></div><p class="small muted">Each person signs in with their mobile number. Changing the number, deactivating or resetting a password signs them out immediately.</p>
+    ${AGENTS.map((a) => `<div class="card row"><div class="av">${a.n.split(' ').map((w) => w[0]).join('')}</div><div class="sp"><b>${a.n}</b> <span class="chip">Sales</span> <span class="chip ok">Active</span><div class="small muted">📱 ${a.ph} · ${a.op} open leads · last login 1 day ago</div></div><button class="sm" onclick="toast('Edit name / mobile / email (demo)')">✏️ Edit</button><button class="sm" onclick="toast('Password reset (demo)')">🔑 Reset</button><button class="sm dg" onclick="toast('Delete: their leads must be moved to another person (demo)')">🗑️</button></div>`).join('')}`;
+  },
+};
+function leadItem(l) {
+  const p = proj(l.pid);
+  return `<div class="li" data-lead="${l.id}">${logo(p)}<div class="b"><div class="r1"><span class="nm">${h(l.name)}</span><span class="chip ${l.status === 'won' ? 'ok' : ''}">${l.status === 'won' ? '🎉 Booked' : STAGES[l.stage]}</span></div>
+    <div class="m"><span>📱 ${l.phone}</span><span>🏠 ${l.cfg}</span><span>💰 ${inrS(l.budget)}</span>${S.role === 'admin' ? `<span>🧑‍💼 ${l.agent}</span>` : ''}<span>🕒 ${l.last}</span></div>
+    <div class="m">${l.status === 'open' ? `<span class="chip ${l.fuc}${l.fuc === 'dg' ? ' pulse' : ''}">${l.fu || 'Follow-up planned'}</span>` : ''}${plat(l.src)}${l.incomplete ? '<span class="chip wn">⚠ Registration incomplete</span>' : ''}</div></div></div>`;
+}
+function callRow(c) {
+  const wave = c.rec ? `<div class="wave" title="Recording">▶&nbsp;${Array.from({ length: 40 }, (_, k) => `<span style="height:${6 + Math.abs(Math.sin(k * 1.7 + c.id)) * 20}px"></span>`).join('')}<span class="small muted" style="width:auto;background:none">&nbsp;${Math.floor(c.dur / 60)}:${String(c.dur % 60).padStart(2, '0')}</span></div>` : '';
+  return `<div class="cr"><span class="ci ${c.dir}">${c.dir === 'i' ? '↙' : '↗'}</span><div class="sp"><div class="row" style="gap:.4rem"><b>${h(c.lead)}</b><span class="chip ${c.st === 'Answered' ? 'ok' : c.st === 'Missed' ? 'dg' : 'wn'}">${c.st}</span><span class="small muted">${c.when}</span></div>
+    <div class="small muted">${c.dir === 'i' ? 'Customer called' : 'Called'} · ${c.ag} · ⏱ ${c.dur ? `${Math.floor(c.dur / 60)}m ${c.dur % 60}s` : '—'} · via ${intBy(c.src)?.name || 'direct'} · 🎙 tracked</div>${c.note ? `<div class="small" style="background:var(--soft);border-radius:8px;padding:.3rem .5rem;margin-top:.25rem">${h(c.note)}</div>` : ''}${wave}</div></div>`;
+}
+function payRow(p) {
+  return `<div class="cr"><span class="ci ${p.st === 'Paid' ? 'i' : 'o'}">₹</span><div class="sp"><div class="row" style="gap:.4rem"><b>${inr(p.amt)}</b> · ${p.purpose}<span class="chip ${p.st === 'Paid' ? 'ok' : 'gd'}">${p.st}</span></div>
+    <div class="small muted">${h(p.lead)} · ${intBy(p.src)?.name || 'Sales team'} · ${p.st === 'Paid' ? `${p.m} · ref ${p.ref} · ${p.when}` : `link sent ${p.when}`}</div></div>${p.st !== 'Paid' ? '<button class="sm" onclick="toast(\'Payment link copied\')">🔗 Copy</button>' : ''}</div>`;
+}
+function payPage(amt = 25000, name = 'Rakesh Menon') {
+  const m = modal(`<div class="pay"><div class="brandline" style="justify-content:center;margin-bottom:1rem"><svg class="logo" viewBox="0 0 512 512"><rect width="512" height="512" rx="96" fill="#0f5c4d"/><path d="M256 96 96 224v192h112V304h96v112h112V224z" fill="#fff"/></svg>Krish Real Estate</div>
+    <div class="amt">Pay ${inr(amt)}</div><p>Booking token · Krish Greens - Whitefield<br>For <b>${h(name)}</b></p><button class="p" style="width:100%;min-height:50px" id="payNow">Pay securely (UPI / Card / Net banking)</button><p class="small muted">Payments processed by Razorpay · source and contact captured automatically</p><button class="sm" data-x>Close</button></div>`);
+  $('#payNow', m).onclick = () => { $('.pay', m).innerHTML = `<div style="font-size:3rem">✅</div><div class="amt">Payment received</div><p>${inr(amt)} · ref pay_DEMO${Math.floor(rnd() * 1e6)}</p><p class="small muted">The sales person and admin see this instantly, tagged with the lead source.</p><button class="p" data-x>Done</button>`; };
+}
+
+// ===================== actions =====================
+const L = (id) => LEADS.find((l) => l.id === Number(id));
+const ACT = {
+  call(id) {
+    const l = L(id);
+    const m = modal(`<h2>📞 Call ${h(l.name)}</h2><a class="ok" style="display:flex;justify-content:center;background:linear-gradient(135deg,#10b981,#047857);color:#fff;border-radius:12px;padding:.8rem;font-weight:700;margin:.6rem 0">📱 Dial +91 ${l.phone}</a>
+      <p class="small muted">With Exotel the executive's phone rings first and the call is recorded automatically. Otherwise, record the result:</p>
+      <label>Result<select id="cr"><option>Spoke to the customer</option><option>No answer</option><option>Busy</option></select></label><div class="g2" style="margin:0"><label>Minutes<input id="cm" type="number" value="4"></label><label>Seconds<input id="cs" type="number" value="20"></label></div>
+      <label>What was discussed?<textarea id="cn">Explained payment plan; site visit on Sunday.</textarea></label><div class="row"><span class="sp"></span><button data-x>Cancel</button><button class="p" id="save">Save call</button></div>`);
+    $('#save', m).onclick = () => {
+      const dur = Number($('#cm', m).value) * 60 + Number($('#cs', m).value); const st = $('#cr', m).value === 'Spoke to the customer' ? 'Answered' : $('#cr', m).value;
+      CALLS.unshift({ id: Date.now(), lead: l.name, dir: 'o', st, dur: st === 'Answered' ? dur : 0, ag: l.agent, src: l.src, note: $('#cn', m).value, rec: false, when: 'just now' });
+      l.journey.unshift(['📞 Call', `Outbound tracked call · ${Math.floor(dur / 60)}m ${dur % 60}s · ${$('#cn', m).value}`, 'just now', l.agent]); l.last = 'just now';
+      m.remove(); toast('Call logged ✅ — counts as proof of work'); render();
+    };
+  },
+  outcome(id) { ACT.call(id); },
+  log(id) {
+    const l = L(id); const m = modal(`<h2>📝 Log interaction</h2><label>What did you do?<select id="t"><option>💬 WhatsApp / SMS</option><option>🤝 Office meeting</option><option>🏗️ Site visit</option><option>✉️ Email</option></select></label><label>Customer feedback<textarea id="n">Shared brochure and floor plans.</textarea></label><div class="row"><span class="sp"></span><button data-x>Cancel</button><button class="p" id="ok">Save</button></div>`);
+    $('#ok', m).onclick = () => { l.journey.unshift([$('#t', m).value, $('#n', m).value, 'just now', l.agent]); m.remove(); toast('Interaction logged'); render(); };
+  },
+  stage(id) {
+    const l = L(id);
+    if (l.incomplete) { toast('⚠ Complete the customer registration first'); return; }
+    if (l.stage >= 6) { toast('Use 🎉 Mark booked to close the deal'); return; }
+    const m = modal(`<h2>➡️ Move to next stage</h2><label>New stage<select id="s">${STAGES.slice(l.stage + 1, 7).map((s) => `<option>${s}</option>`)}</select></label><label>What was discussed? (proof of work)<textarea id="n">Shared 3 BHK east-facing floor plan and quoted all-inclusive price.</textarea></label><div class="row"><span class="sp"></span><button data-x>Cancel</button><button class="p" id="ok">Move stage</button></div>`);
+    $('#ok', m).onclick = () => { const ns = STAGES.indexOf($('#s', m).value); l.journey.unshift(['➡️ Stage moved', `${STAGES[l.stage]} → ${STAGES[ns]}: ${$('#n', m).value}`, 'just now', l.agent]); l.stage = ns; m.remove(); toast('Stage updated'); render(); };
+  },
+  complete(id) { const l = L(id); Object.assign(l, { incomplete: false, gender: 'Male', nat: 'Indian', occ: 'Salaried - IT/ITES', income: 2800000, addr: '45, 2nd Main, HSR Layout, Bangalore' }); l.journey.unshift(['✏️ Details edited', 'Updated: gender, nationality, occupation, annual income, address', 'just now', l.agent]); toast('Registration completed ✅'); render(); },
+  pay(id) {
+    const l = L(id); const m = modal(`<h2>💳 Request payment – ${h(l.name)}</h2><label>Purpose<select id="p"><option>Booking token</option><option>Site visit token</option><option>Booking amount (10%)</option></select></label><label>Amount (₹)<input id="a" type="number" value="25000"></label><div class="row"><span class="sp"></span><button data-x>Cancel</button><button class="p" id="ok">Create payment link</button></div>`);
+    $('#ok', m).onclick = () => {
+      const amt = Number($('#a', m).value); PAYS.unshift({ id: Date.now(), lead: l.name, purpose: $('#p', m).value, amt, st: 'Awaiting payment', src: l.src, when: 'just now' });
+      l.journey.unshift(['💳 Payment', `Payment link sent: ${inr(amt)} (${$('#p', m).value})`, 'just now', l.agent]);
+      $('.md', m).innerHTML = `<h2>Payment link ready ✅</h2><p class="small">Share on WhatsApp — the payment is recorded automatically against this customer and their source.</p><code style="display:block;background:var(--soft);padding:.6rem;border-radius:10px;overflow-wrap:anywhere">https://crm.krishrealestate.in/pay/x7Kq9vT2mN</code><div class="row mt"><button class="ok" onclick="toast('Opens WhatsApp with the link')">💬 Send on WhatsApp</button><button class="p" id="cust">👀 Customer view</button><button data-x>Close</button></div>`;
+      $('#cust', m).onclick = () => { m.remove(); payPage(amt, l.name); }; render();
+    };
+  },
+  book(id) {
+    const l = L(id); if (l.incomplete) { toast('⚠ Complete the customer registration first'); return; }
+    const p = proj(l.pid); const u = p.units.find((x) => x.heldFor === l.id) || p.units.find((x) => x.st === 'av1' && x.cfg === l.cfg) || p.units.find((x) => x.st === 'av1'); const list = u.area * p.rate;
+    const m = modal(`<h2>🎉 Mark as booked</h2><label>Flat<select><option>${u.tower}-${u.no} · ${u.cfg} · ${u.area} sq ft · ${inrS(list)}</option></select></label><p class="small muted">List price ${inr(list)} (${u.area} sq ft × ${inr(p.rate)}/sq ft)</p><label>Actual booking value (₹)<input id="v" type="number" value="${list - 300000}"></label><p class="small" id="dh"></p><div class="row"><span class="sp"></span><button data-x>Cancel</button><button class="ok" id="ok">Confirm booking</button></div>`);
+    const upd = () => { const v = Number($('#v', m).value); $('#dh', m).innerHTML = v < list ? `<b class="bad">${pct(1 - v / list)} discount</b> (${inrS(list - v)} below list)` : 'At list price'; }; $('#v', m).oninput = upd; upd();
+    $('#ok', m).onclick = () => { u.st = 'bk'; l.status = 'won'; l.stage = 7; l.journey.unshift(['🎉 Booked', `Booked ${p.name} ${u.tower}-${u.no} (${u.cfg}, ${u.area} sq ft) for ${inr($('#v', m).value)}`, 'just now', l.agent]); m.remove(); toast('Booking recorded 🎉'); render(); };
+  },
+  choose(id) { S.holdFor = Number(id); const l = L(id); S.proj = l.pid; S.cfg = l.cfg; go('flats'); },
+};
+function seatModal(uid) {
+  const p = proj(S.proj); const u = p.units.find((x) => x.id === uid); const st = { av1: ['Available', 'ok'], hd: ['On hold', 'wn'], bk: ['Booked', 'gr'], bl: ['Blocked', 'gr'] }[u.st];
+  const leads = LEADS.filter((l) => l.status === 'open' && (S.role === 'admin' || l.agent === 'Ravi Kumar'));
+  const m = modal(`<div class="row"><span class="seat ${u.st}" style="width:70px;height:62px"><b>${u.cfg === 'Penthouse' ? 'PH' : u.cfg.replace(' BHK', 'B')}</b><span>${u.no}</span></span><div class="sp"><div style="font-size:1.6rem;font-weight:800">${inrS(u.area * p.rate)}</div><div class="small muted">List price · ${u.area} sq ft × ${inr(p.rate)}/sq ft</div></div><button class="sm" data-x>✕</button></div>
+    <div class="dl mt" style="grid-template-columns:1fr">${[['Flat', `${p.name} · Tower ${u.tower} · ${u.no}`], ['Floor', u.floor], ['Configuration', u.cfg], ['Super built-up area', `${u.area} sq ft`], ['Dimensions', u.dim], ['Facing', u.face], ['Status', `<span class="chip ${st[1]}">${st[0]}</span>`]].map(([k, v]) => `<div><span class="k">${k}</span><span class="vv">${v}</span></div>`).join('')}</div>
+    ${u.st === 'av1' ? `<label class="mt">Hold for customer (48 hours)<select id="hl">${leads.map((l) => `<option value="${l.id}"${S.holdFor === l.id ? ' selected' : ''}>${h(l.name)} · wants ${l.cfg}</option>`)}</select></label><div class="row"><span class="sp"></span><button data-x>Cancel</button><button class="p" id="hold">Hold flat</button></div>` : '<div class="row mt"><span class="sp"></span><button data-x>Close</button></div>'}`);
+  const b = $('#hold', m); if (b) b.onclick = () => { const lid = Number($('#hl', m).value); u.st = 'hd'; u.mine = true; u.heldFor = lid; const l = L(lid); l.journey.unshift(['🪑 Flat on hold', `Holding ${p.name} ${u.tower}-${u.no} (${u.cfg}, ${u.area} sq ft) for 48 hours`, 'just now', l.agent]); m.remove(); toast(`Flat ${u.tower}-${u.no} on hold for ${l.name} ⏳`); S.holdFor = null; render(); };
+}
+
+// ===================== router & wiring =====================
+function go(page, extra = {}) { Object.assign(S, { page }, extra); render(); document.getElementById('app').scrollTo?.({ top: 0 }); if (!document.getElementById('stage').classList.contains('phone')) document.getElementById('app').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+function render() {
+  const nav = NAV[S.role];
+  const active = S.page === 'lead' ? 'leads' : S.page;
+  const link = ([k, i, l]) => `<a class="${k === active ? 'on' : ''}" data-go="${k}"><span>${i}</span>${l}</a>`;
+  $('#side').innerHTML = nav.map(link).join('');
+  $('#bnav').innerHTML = nav.slice(0, 5).map(link).join('');
+  $('#who').innerHTML = S.role === 'admin' ? '<b>Krish Owner</b><br>Admin' : '<b>Ravi Kumar</b><br>Sales';
+  $('#avatar').textContent = S.role === 'admin' ? 'KO' : 'RK';
+  view.innerHTML = `<div class="enter">${PAGES[S.page]()}</div>`;
+  animate();
+}
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-go],[data-lead],[data-act],[data-seat],[data-proj],[data-tower],[data-cfg],[data-conn],[data-testlead]');
+  if (!t) return;
+  const d = t.dataset;
+  if (d.go) go(d.go, d.go === 'leads' ? {} : {});
+  else if (d.lead) go('lead', { lead: Number(d.lead) });
+  else if (d.act) ACT[d.act](d.id);
+  else if (d.seat) seatModal(d.seat);
+  else if (d.proj) { S.proj = Number(d.proj); S.cfg = ''; render(); }
+  else if (d.tower) { S.tower = d.tower; render(); }
+  else if (d.cfg !== undefined) { S.cfg = d.cfg; render(); }
+  else if (d.conn) { const i = intBy(d.conn); modal(`<h2>Connect ${i.name}</h2><p class="small">Unique ID <code>${i.k}</code> — every lead, call and payment from here is tagged with it.</p>
+      <ol class="small"><li>Give the platform this <b>lead link</b> (CRM / Lead API push, or Facebook webhook).</li><li>Show the <b>tracking number</b> on listings / ads — calls are tracked and tagged.</li><li>Use the <b>property page</b> link to capture enquiries and token payments.</li></ol>
+      ${[['Lead link', `https://crm.krishrealestate.in/hooks/lead/${i.k}?token=••••••`], ['Property page', `https://crm.krishrealestate.in/p/${i.k}`], ['Tracking number', i.num]].map(([k, v]) => `<div class="small muted mt">${k}</div><div class="idbox" style="margin:.25rem 0"><code style="font-weight:600;letter-spacing:0;overflow-wrap:anywhere">${v}</code><button class="sm" onclick="toast('Copied')">Copy</button></div>`).join('')}<div class="row mt"><span class="sp"></span><button class="p" data-x>Done</button></div>`); }
+  else if (d.testlead) { const i = intBy(d.testlead); const id = 900 + LEADS.length; LEADS.unshift({ id, name: `Test lead (${i.pf})`, phone: '9999012345', src: i.k, stage: 0, status: 'open', pid: 1, cfg: '3 BHK', budget: 9500000, agent: 'Priya Sharma', fu: 'Today', fuc: 'ok', incomplete: true, last: 'just now', journey: [['🆕 Registered', `Lead received from ${i.name} (${i.k}). Auto-assigned to Priya Sharma.`, 'just now', 'System']] }); i.leads++; i.l30++; toast(`Test lead received from ${i.name} ✅`); go('lead', { lead: id }); }
+});
+document.addEventListener('input', (e) => { if (e.target.id === 'q') { S.q = e.target.value; const pos = e.target.selectionStart; render(); const q = $('#q'); q.focus(); q.setSelectionRange(pos, pos); } });
+document.addEventListener('change', (e) => { if (e.target.id === 'srcf') { S.src = e.target.value; render(); } });
+document.addEventListener('submit', (e) => {
+  if (e.target.id !== 'regf') return; e.preventDefault();
+  const f = Object.fromEntries(new FormData(e.target)); if (!f.name.trim() || !/^\d{10}$/.test(f.phone.replace(/\D/g, ''))) { toast('Enter a name and 10-digit mobile number'); return; }
+  const id = 500 + LEADS.length;
+  LEADS.unshift({ id, name: f.name.trim(), phone: f.phone.replace(/\D/g, ''), src: f.src || 'KRE-WEB-W5EZ', stage: 0, status: 'open', pid: Number(f.pid), cfg: f.cfg, budget: Number(f.budget), agent: S.role === 'admin' ? 'Priya Sharma' : 'Ravi Kumar', fu: 'Tomorrow 11:00 am', fuc: 'gr', gender: f.gender, nat: f.nat, occ: f.occ, income: Number(f.income), addr: f.addr, last: 'just now', journey: [['🆕 Registered', 'Customer registered with full details', 'just now', S.role === 'admin' ? 'Krish Owner' : 'Ravi Kumar']] });
+  toast('Customer registered ✅'); go('lead', { lead: id });
+});
+$('#role').addEventListener('click', (e) => { const b = e.target.closest('[data-role]'); if (!b) return; document.querySelectorAll('#role button').forEach((x) => x.classList.toggle('on', x === b)); S.role = b.dataset.role; S.holdFor = null; go(S.role === 'admin' ? 'dashboard' : 'home'); });
+$('#phoneBtn').addEventListener('click', (e) => { const on = $('#stage').classList.toggle('phone'); e.target.textContent = on ? '🖥 Desktop view' : '📱 Phone preview'; render(); });
+$('#darkBtn').addEventListener('click', (e) => { const on = document.body.classList.toggle('dark'); e.target.textContent = on ? '☀️ Light' : '🌙 Dark'; });
+$('#pills').innerHTML = ['📋 Customer registration', '🧭 Journey & proof of work', '📊 Admin insights', '💰 Earnings vs estimate', '🪑 Flats seat map', '🔌 99acres · MagicBricks · Facebook · Instagram', '💳 Online payments', '📞 Call tracking', '📱 Mobile ready'].map((t, i) => `<span style="animation-delay:${i * 70}ms">${t}</span>`).join('');
+render();
+</script>
+</body>
+</html>
