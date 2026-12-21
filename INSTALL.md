@@ -26,7 +26,8 @@ Double-click **`start-app.bat`** in the folder.
 - The first time it installs what it needs (about 1 minute, needs internet).
 - Keep the black window open – closing it stops the app.
 
-Open **http://localhost:3000** in Chrome or Edge.
+Open **http://localhost:3000/staff/** in Chrome or Edge for the staff app (admin & sales).
+The public customer website is **http://localhost:3000/**.
 
 > If port 3000 is already used on the PC, open Command Prompt in the folder and run
 > `set PORT=3100 && start-app.bat`, then use http://localhost:3100.
@@ -110,13 +111,19 @@ backups; you can also export from the Turso dashboard.
    switch **Mode** to **Live**. Until then everything runs in safe **test mode**.
 7. **Call tracking**: with Exotel, enter SID, API key/token and your ExoPhone; set the *Call status webhook* on every
    tracking number. Without it, executives log each call result in the app (manual mode).
+8. **Public website**: share `https://<your-address>/` with customers (ads, WhatsApp, visiting cards). Projects marked
+   *active* with flats added appear there automatically with live availability. Every customer who registers appears
+   in **Leads** with source *Customer portal – website sign-ups* and is auto-assigned to a sales person.
 
 ## Install on phones (like an app)
 
-- **Android (Chrome)**: open the app link → menu **⋮** → **Install app** / **Add to Home screen**.
-- **iPhone (Safari)**: open the app link → **Share** → **Add to Home Screen**.
+Staff install the **staff app** from `https://<your-address>/staff/`:
+
+- **Android (Chrome)**: open the staff link → menu **⋮** → **Install app** / **Add to Home screen**.
+- **iPhone (Safari)**: open the staff link → **Share** → **Add to Home Screen**.
 
 It then opens full-screen with its own icon. Each sales person logs in with their own mobile number.
+If a phone had the app installed before the public website was added, delete that icon and install again from `/staff/`.
 
 ## Backups – please do this regularly
 
@@ -138,7 +145,8 @@ The database contains customers' personal and income details – keep backups pr
 
 - Double-click-free option: open **`demo-video\krish-real-estate-demo.html`** in any browser (works offline, also on phones).
 - Full app with sample data: in Command Prompt in the folder run `set PORT=3101 && npm.cmd run demo`, then open
-  http://localhost:3101 – admin `9000000001`, sales `9000000011`–`9000000015`, password `Demo@1234`.
+  http://localhost:3101/staff/ – admin `9000000001`, sales `9000000011`–`9000000015`, password `Demo@1234`
+  (public site: http://localhost:3101/).
   Sample data is kept in `data\demo.db`, separate from real data.
 
 ## Troubleshooting

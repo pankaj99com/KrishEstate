@@ -1,0 +1,312 @@
+'use strict';
+// Krish Real Estate – public website & customer portal (separate from the staff app at /staff/).
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const inrShort = (n) => { n = Number(n); if (!n) return '—'; if (n >= 1e7) return `₹${+(n / 1e7).toFixed(2)} Cr`; if (n >= 1e5) return `₹${+(n / 1e5).toFixed(1)} L`; return '₹' + n.toLocaleString('en-IN'); };
+const inr = (n) => '₹' + Number(n || 0).toLocaleString('en-IN');
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const PALETTE = [['#14b8a6', '#065f46'], ['#3b82f6', '#1e3a8a'], ['#06b6d4', '#155e75'], ['#8b5cf6', '#4c1d95'], ['#f43f5e', '#881337'], ['#f59e0b', '#b45309'],
+  ['#22c55e', '#14532d'], ['#ec4899', '#831843'], ['#64748b', '#0f172a'], ['#f97316', '#7c2d12'], ['#6366f1', '#312e81'], ['#eab308', '#713f12']];
+const KIND = {
+  property: ['I’m interested', 'Tell us what you’d like to know – floor plans, best units, pricing.'], site_visit: ['Book a site visit', 'Pick a day – your advisor will confirm the time and meet you at the site.'],
+  interior: ['Interior design consultation', 'Share your flat size and style – our designer will call to plan a 3D concept.'], home_loan: ['Home loan assistance', 'We’ll check eligibility and help you compare offers.'],
+  legal: ['Legal & registration help', 'Agreement review, title checks and registration support.'], nri: ['NRI desk', 'Video walkthroughs and digital paperwork across time zones.'],
+  management: ['Property management', 'Tenant search, rent collection and maintenance.'], callback: ['Request a call back', 'Leave a note – your advisor will call you shortly.'],
+};
+const CONFIGS = ['1 BHK', '2 BHK', '2.5 BHK', '3 BHK', '3.5 BHK', '4 BHK', 'Penthouse', 'Villa / Row House'];
+const BUDGETS = ['Under ₹75 L', '₹75 L – 1 Cr', '₹1 – 1.5 Cr', '₹1.5 – 2.5 Cr', 'Above ₹2.5 Cr'];
+const S = { projects: [], me: null, cfg: '', pending: null, saved: new Set(JSON.parse(localStorage.getItem('krish_saved') || '[]')) };
+
+async function api(method, url, body) {
+  const r = await fetch(url, { method, credentials: 'same-origin', headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+  let d = null; try { d = await r.json(); } catch { /* empty */ }
+  if (!r.ok) { const e = new Error(d?.error || 'Something went wrong. Please try again.'); e.status = r.status; throw e; }
+  return d;
+}
+function toast(msg, bad = false) {
+  const t = $('#toast'); t.textContent = msg; t.className = `toast${bad ? ' bad' : ''}`;
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.add('hidden'), 3800);
+}
+
+// ---------------- art ----------------
+let uid = 0;
+function skyline(c1, c2, { w = 520, h = 420, towers = 5, seed = 1, dark = true } = {}) {
+  let s = seed * 9301 + 49297; const rnd = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
+  const id = `g${++uid}`; let out = `<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${dark ? '#f6efe0' : c1}" stop-opacity="${dark ? '.95' : '1'}"/><stop offset="1" stop-color="${dark ? '#e8dcc2' : c2}"/></linearGradient></defs>`;
+  const gap = 14; const bw = (w - gap * (towers + 1)) / towers; let windows = 0;
+  for (let i = 0; i < towers; i++) {
+    const bh = h * (0.45 + rnd() * 0.45); const x = gap + i * (bw + gap); const y = h - bh;
+    out += `<g class="bld" style="animation-delay:${0.15 * i}s"><rect x="${x}" y="${y}" width="${bw}" height="${bh}" rx="6" fill="url(#${id})"/>`;
+    out += `<rect x="${x + bw / 2 - 1}" y="${y - 18}" width="2" height="18" fill="${dark ? '#e9cd7e' : '#fff'}" opacity=".8"/>`;
+    const cols = 3; const cw = (bw - 20) / cols;
+    for (let r = y + 16; r < h - 22; r += 22) for (let c = 0; c < cols; c++) {
+      const lit = rnd() < 0.42; const tw = lit && windows < 48 && rnd() < 0.5;
+      if (tw) windows++;
+      out += `<rect ${tw ? 'class="win" ' : ''}x="${x + 10 + c * cw + 2}" y="${r}" width="${cw - 6}" height="11" rx="2" fill="${lit ? '#f4d58d' : (dark ? '#0b4a3d' : 'rgba(255,255,255,.25)')}"${tw ? ` style="animation-delay:${(rnd() * 3).toFixed(2)}s"` : ''}/>`;
+    }
+    out += '</g>';
+  }
+  return out;
+}
+// Inline style attributes are blocked by the CSP, so generated styles are applied through the DOM instead.
+function setSvg(el, markup) { el.innerHTML = markup.replace(/ style="([^"]*)"/g, ' data-st="$1"'); $$('[data-st]', el).forEach((n) => { n.dataset.st.split(';').forEach((d) => { const [k, v] = d.split(':'); if (k && v) n.style.setProperty(k.trim(), v.trim()); }); n.removeAttribute('data-st'); }); }
+const projColors = (p) => PALETTE[(p.logo_color || 0) % PALETTE.length];
+
+// ---------------- motion ----------------
+const io = new IntersectionObserver((entries) => entries.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); if (e.target.dataset.count !== undefined) countUp(e.target); } }), { threshold: 0.16, rootMargin: '0px 0px -40px 0px' });
+function observe(root = document) {
+  const groups = new Map();
+  $$('.reveal:not(.in), .int-art:not(.in), .steps li:not(.in)', root).forEach((el) => {
+    const k = el.parentElement; const i = groups.get(k) || 0; groups.set(k, i + 1);
+    el.style.setProperty('--d', `${Math.min(i, 6) * 0.09}s`);
+    io.observe(el);
+  });
+}
+function countUp(el) {
+  const target = Number(el.dataset.count); if (!target) return;
+  if (reduce) { el.textContent = target.toLocaleString('en-IN'); return; }
+  const t0 = performance.now();
+  const step = (now) => { const k = Math.min((now - t0) / 1600, 1); el.textContent = Math.round(target * (1 - Math.pow(1 - k, 4))).toLocaleString('en-IN'); if (k < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+function setCount(id, n) { const el = $(id); if (!el) return; el.dataset.count = n; el.textContent = '0'; if (el.classList.contains('in') || el.closest('.in')) countUp(el); else io.observe(el); }
+function tilt(card) {
+  if (reduce || !matchMedia('(pointer: fine)').matches) return;
+  card.addEventListener('pointermove', (e) => { const r = card.getBoundingClientRect(); const x = (e.clientX - r.left) / r.width - 0.5; const y = (e.clientY - r.top) / r.height - 0.5;
+    card.style.transform = `perspective(900px) rotateX(${(-y * 5).toFixed(2)}deg) rotateY(${(x * 6).toFixed(2)}deg) translateY(-6px)`; });
+  card.addEventListener('pointerleave', () => { card.style.transform = ''; });
+}
+let ticking = false;
+addEventListener('scroll', () => {
+  if (ticking) return; ticking = true;
+  requestAnimationFrame(() => {
+    const max = document.documentElement.scrollHeight - innerHeight;
+    $('#progress').style.transform = `scaleX(${max > 0 ? scrollY / max : 0})`;
+    $('#nav').classList.toggle('solid', scrollY > 40 || !$('#account').classList.contains('hidden'));
+    ticking = false;
+  });
+}, { passive: true });
+
+// ---------------- projects ----------------
+function projectCard(p) {
+  const [c1, c2] = projColors(p);
+  const saved = S.saved.has(p.id);
+  const cfgs = p.by_config.length ? p.by_config.map((c) => `<span class="${c.available ? '' : 'none'}">${esc(c.configuration)} · ${c.available} free</span>`).join('') : `<span>${esc(p.configurations || 'Details on request')}</span>`;
+  const from = p.by_config.length && p.basic_rate ? Math.min(...p.by_config.map((c) => c.min_price || Infinity)) : p.price_from;
+  return `<article class="pcard reveal" data-id="${p.id}" data-c1="${c1}" data-c2="${c2}">
+    <div class="art"><div class="badges"><span class="chip ${p.available ? 'live' : ''}">${p.available ? `● ${p.available} available` : esc(p.status)}</span>
+      <button class="heart${saved ? ' on' : ''}" type="button" data-save="${p.id}" aria-label="${saved ? 'Remove from saved' : 'Save this home'}">${saved ? '❤️' : '🤍'}</button></div>
+      <svg viewBox="0 0 520 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true"></svg></div>
+    <div class="body"><div><h3>${esc(p.name)}</h3><div class="loc">📍 ${esc(p.location || 'Bangalore')} · ${esc(p.status)}</div></div>
+      <div class="price">${from && isFinite(from) ? `from ${inrShort(from)}` : 'Price on request'} ${p.basic_rate ? `<small>· ${inr(p.basic_rate)}/sq ft</small>` : ''}</div>
+      <div class="cfgs">${cfgs}</div>
+      ${p.units ? `<div class="avail" title="${p.available} of ${p.units} homes available"><i data-w="${Math.round((p.available / p.units) * 100)}"></i></div>` : ''}
+      <div class="actions"><button class="btn dark" type="button" data-open="${p.id}">Explore</button><button class="btn soft" type="button" data-need="site_visit" data-project="${p.id}">Visit</button></div></div></article>`;
+}
+function renderProjects() {
+  const grid = $('#projGrid');
+  const list = S.projects.filter((p) => !S.cfg || p.by_config.some((c) => c.configuration === S.cfg && c.available));
+  grid.innerHTML = list.length ? list.map(projectCard).join('') : '<p class="empty">No homes match this size right now — <a href="#" data-need="callback">ask your advisor</a> about upcoming launches.</p>';
+  $$('.pcard', grid).forEach((card, i) => {
+    card.style.setProperty('--c1', card.dataset.c1); card.style.setProperty('--c2', card.dataset.c2);
+    setSvg($('svg', card), skyline('#fff', '#fff', { w: 520, h: 300, towers: 4 + (i % 2), seed: Number(card.dataset.id) * 7, dark: false }));
+    tilt(card);
+  });
+  observe(grid);
+  setTimeout(() => $$('.avail i', grid).forEach((b) => { b.style.width = `${b.dataset.w}%`; }), 300);
+}
+function renderFilter() {
+  const cfgs = [...new Set(S.projects.flatMap((p) => p.by_config.map((c) => c.configuration)))];
+  $('#cfgFilter').innerHTML = ['', ...cfgs].map((c) => `<button type="button" role="tab" class="${S.cfg === c ? 'on' : ''}" data-cfg="${esc(c)}">${c ? esc(c) : 'All homes'}</button>`).join('');
+}
+async function loadProjects() {
+  try { S.projects = await api('GET', '/c/api/projects'); } catch { S.projects = []; }
+  renderFilter(); renderProjects();
+  const homes = S.projects.reduce((t, p) => t + p.units, 0); const avail = S.projects.reduce((t, p) => t + p.available, 0);
+  const locs = new Set(S.projects.map((p) => p.location).filter(Boolean));
+  setCount('#factHomes', avail); setCount('#factProjects', S.projects.length); setCount('#statHomes', homes); setCount('#statLocal', locs.size);
+  $('#liveCount').textContent = avail ? `${avail.toLocaleString('en-IN')} homes` : 'New launches';
+  const words = [...locs, 'Honest per-sq-ft pricing', 'Interiors by Krish', 'Home loans made simple', 'One advisor, start to finish', 'Live flat availability', 'Book online securely'];
+  $('#marquee').innerHTML = [...words, ...words].map((w) => `<span>${esc(w)}</span>`).join('');
+}
+function openProject(id) {
+  const p = S.projects.find((x) => x.id === Number(id)); if (!p) return;
+  const [c1, c2] = projColors(p);
+  const rows = p.by_config.map((c) => `<tr><td><b>${esc(c.configuration)}</b></td><td>${c.min_area === c.max_area ? c.min_area : `${c.min_area}–${c.max_area}`} sq ft</td>
+    <td>${c.min_price ? `${inrShort(c.min_price)}${c.max_price !== c.min_price ? ` – ${inrShort(c.max_price)}` : ''}` : 'On request'}</td><td>${c.available ? `<span class="chip live">${c.available} free</span>` : '<span class="chip">Sold out</span>'}</td></tr>`).join('');
+  const poss = p.possession ? new Date(`${p.possession}-01T00:00:00`).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' }) : '';
+  const sheet = openModal(`<div class="pd-art"><svg viewBox="0 0 860 260" preserveAspectRatio="xMidYMax slice" aria-hidden="true"></svg><div class="ttl"><span class="chip ${p.available ? 'live' : ''}">${p.available ? `● ${p.available} homes available` : esc(p.status)}</span><h2 id="modalTitle">${esc(p.name)}</h2><div>📍 ${esc(p.location)}</div></div></div>
+    <div class="pd-body">${p.description ? `<p class="muted">${esc(p.description)}</p>` : ''}
+      <div class="facts"><div><span>Status</span><b>${esc(p.status)}</b></div>${poss ? `<div><span>Possession</span><b>${esc(poss)}</b></div>` : ''}${p.basic_rate ? `<div><span>Rate</span><b>${inr(p.basic_rate)}/sq ft</b></div>` : ''}<div><span>Homes</span><b>${p.units || '—'}</b></div>${p.rera ? `<div><span>RERA</span><b class="small">${esc(p.rera)}</b></div>` : ''}</div>
+      ${rows ? `<div><h3>Choose your home</h3><table class="units"><thead><tr><th>Type</th><th>Size</th><th>Price*</th><th>Availability</th></tr></thead><tbody>${rows}</tbody></table><p class="small muted">*Indicative list price = size × rate per sq ft. Your advisor shares the exact cost sheet.</p></div>` : ''}
+      ${p.amenities ? `<div><h3>Amenities</h3><div class="amen">${p.amenities.split(',').map((a) => `<span>${esc(a.trim())}</span>`).join('')}</div></div>` : ''}
+      <div class="pd-actions"><button class="btn gold" type="button" data-need="site_visit" data-project="${p.id}">Book a site visit</button><button class="btn dark" type="button" data-need="property" data-project="${p.id}">I’m interested</button>
+        <button class="btn soft" type="button" data-save="${p.id}">${S.saved.has(p.id) ? '❤️ Saved' : '🤍 Save'}</button></div></div>`, { wide: true });
+  const art = $('.pd-art', sheet); art.style.setProperty('--c1', c1); art.style.setProperty('--c2', c2);
+  setSvg($('svg', art), skyline('#fff', '#fff', { w: 860, h: 260, towers: 7, seed: p.id * 3, dark: false }));
+}
+function toggleSave(id) {
+  id = Number(id);
+  if (S.saved.has(id)) S.saved.delete(id); else S.saved.add(id);
+  localStorage.setItem('krish_saved', JSON.stringify([...S.saved]));
+  $$(`[data-save="${id}"]`).forEach((b) => { const on = S.saved.has(id); b.classList.toggle('on', on); b.textContent = b.classList.contains('heart') ? (on ? '❤️' : '🤍') : (on ? '❤️ Saved' : '🤍 Save'); });
+  toast(S.saved.has(id) ? 'Saved to your shortlist ❤️' : 'Removed from your shortlist');
+  if (!$('#account').classList.contains('hidden')) renderAccount();
+}
+
+// ---------------- modal ----------------
+function openModal(html, { wide = false } = {}) {
+  const m = $('#modal'); const sheet = $('#sheet');
+  sheet.className = `sheet${wide ? ' wide' : ''}`;
+  sheet.innerHTML = `<button class="x" type="button" data-close aria-label="Close">✕</button>${html}`;
+  m.classList.remove('hidden'); document.body.style.overflow = 'hidden';
+  const first = $('input, select, textarea', sheet); if (first && matchMedia('(pointer: fine)').matches) first.focus();
+  return sheet;
+}
+function closeModal() { $('#modal').classList.add('hidden'); document.body.style.overflow = ''; }
+$('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal' || e.target.closest('[data-close]')) closeModal(); });
+addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+const field = (name, label, input) => `<label>${label}${input}</label>`;
+const opts = (list, sel = '', ph = 'Select…') => `<option value="">${ph}</option>${list.map((o) => `<option${o === sel ? ' selected' : ''}>${esc(o)}</option>`).join('')}`;
+function formError(form, msg) { let e = $('.err', form); if (!e) { e = document.createElement('div'); e.className = 'err'; form.prepend(e); } e.textContent = msg; }
+
+// ---------------- auth ----------------
+function openAuth(tab = 'signup', reason = '') {
+  const sheet = openModal(`<h2 id="modalTitle">${tab === 'signup' ? 'Create your free account' : 'Welcome back'}</h2>
+    <p class="muted small">${esc(reason || 'Save homes, book site visits, plan interiors and track every step with your personal advisor.')}</p>
+    <div class="tabs" role="tablist"><button type="button" class="${tab === 'signup' ? 'on' : ''}" data-tab="signup">Create account</button><button type="button" class="${tab === 'signin' ? 'on' : ''}" data-tab="signin">Sign in</button></div>
+    ${tab === 'signup' ? `<form class="form" id="authForm" novalidate>
+      ${field('name', 'Full name', '<input name="name" autocomplete="name" required maxlength="120">')}
+      <div class="two">${field('phone', 'Mobile number', '<input name="phone" type="tel" inputmode="tel" autocomplete="tel" required placeholder="10-digit or +country code">')}${field('email', 'Email (optional)', '<input name="email" type="email" autocomplete="email">')}</div>
+      <div class="two">${field('configuration', 'Looking for', `<select name="configuration">${opts(CONFIGS)}</select>`)}${field('budget', 'Budget', `<select name="budget">${opts(BUDGETS)}</select>`)}</div>
+      <div class="two">${field('project', 'Preferred project', `<select name="project">${opts(S.projects.map((p) => p.name), '', 'Any')}</select>`)}${field('city', 'You live in', '<input name="city" placeholder="e.g. Bangalore, Dubai">')}</div>
+      ${field('password', 'Create a password', '<input name="password" type="password" autocomplete="new-password" minlength="8" required placeholder="At least 8 characters">')}
+      <label class="check"><input type="checkbox" name="consent" required> I agree to be contacted by Krish Real Estate by phone, WhatsApp or email about my enquiry.</label>
+      <button class="btn gold big" type="submit">Create my account</button></form>`
+    : `<form class="form" id="authForm" novalidate>
+      ${field('phone', 'Mobile number', '<input name="phone" type="tel" inputmode="tel" autocomplete="username" required>')}
+      ${field('password', 'Password', '<input name="password" type="password" autocomplete="current-password" required>')}
+      <button class="btn gold big" type="submit">Sign in</button>
+      <p class="small muted">Forgot your password? <a href="#" data-need-guest="callback">Ask us to call you</a> and your advisor will help.</p></form>`}`);
+  $$('[data-tab]', sheet).forEach((b) => b.addEventListener('click', () => openAuth(b.dataset.tab, reason)));
+  $('#authForm', sheet).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = Object.fromEntries(new FormData(e.target)); const btn = $('button[type=submit]', e.target); btn.disabled = true;
+    try {
+      if (tab === 'signup') await api('POST', '/c/api/signup', { ...f, consent: !!f.consent }); else await api('POST', '/c/api/login', f);
+      await loadMe(); closeModal();
+      toast(tab === 'signup' ? `Welcome, ${S.me.customer.first_name}! Your advisor will call you shortly. 🎉` : `Welcome back, ${S.me.customer.first_name}!`);
+      const next = S.pending; S.pending = null;
+      if (next) need(next.kind, next.project); else location.hash = '#/account';
+    } catch (err) {
+      formError(e.target, err.message);
+      if (err.status === 409) setTimeout(() => openAuth('signin', 'This number already has an account – please sign in.'), 1400);
+    } finally { btn.disabled = false; }
+  });
+}
+async function loadMe() {
+  try { S.me = await api('GET', '/c/api/me'); if (!S.me.customer) S.me = null; } catch { S.me = null; }
+  $('#signinBtn').textContent = S.me ? 'Sign out' : 'Sign in';
+  $('#accountBtn').textContent = S.me ? `My account` : 'Create free account';
+}
+
+// ---------------- requests ----------------
+function need(kind, projectId) {
+  if (!S.me) { S.pending = { kind, project: projectId }; openAuth('signup', `Create a free account so your advisor can help with: ${KIND[kind][0].toLowerCase()}. Already registered? Use “Sign in”.`); return; }
+  const [title, sub] = KIND[kind];
+  const today = new Date(Date.now() + 86400e3).toISOString().slice(0, 10);
+  const pj = S.projects.map((p) => `<option value="${p.id}"${Number(projectId) === p.id ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
+  const sheet = openModal(`<h2 id="modalTitle">${esc(title)}</h2><p class="muted small">${esc(sub)}</p><form class="form" id="reqForm" novalidate>
+    ${['property', 'site_visit'].includes(kind) || projectId ? field('project_id', 'Project', `<select name="project_id"><option value="">Any project</option>${pj}</select>`) : ''}
+    ${['property', 'site_visit', 'home_loan'].includes(kind) ? field('configuration', 'Home size', `<select name="configuration">${opts(CONFIGS)}</select>`) : ''}
+    ${kind === 'site_visit' ? `<div class="two">${field('visit_date', 'Preferred date', `<input type="date" name="visit_date" min="${today}" value="${today}" required>`)}${field('visit_slot', 'Time', '<select name="visit_slot"><option>Morning</option><option>Afternoon</option><option>Evening</option></select>')}</div>` : ''}
+    ${kind === 'interior' ? `<div class="two">${field('area', 'Flat size (sq ft)', '<input name="area" inputmode="numeric" placeholder="e.g. 1450">')}${field('budget', 'Style', '<select name="budget"><option>Essential</option><option selected>Signature</option><option>Luxe</option><option>Not sure yet</option></select>')}</div>` : ''}
+    ${kind === 'home_loan' ? field('budget', 'Loan needed', `<select name="budget">${opts(['Up to ₹50 L', '₹50 L – 1 Cr', '₹1 – 2 Cr', 'Above ₹2 Cr'])}</select>`) : ''}
+    ${field('message', 'Anything we should know? (optional)', '<textarea name="message" maxlength="600" placeholder="Preferred floor, facing, move-in date, questions…"></textarea>')}
+    <button class="btn gold big" type="submit">Send to my advisor</button></form>`);
+  $('#reqForm', sheet).addEventListener('submit', async (e) => {
+    e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); const btn = $('button[type=submit]', e.target); btn.disabled = true;
+    try {
+      await api('POST', '/c/api/requests', { ...f, kind, project_id: f.project_id || projectId || undefined });
+      closeModal(); toast('Request sent ✅ Your advisor will contact you soon.'); await loadMe(); if (!$('#account').classList.contains('hidden')) renderAccount();
+    } catch (err) { if (err.status === 401) { S.me = null; need(kind, projectId); } else formError(e.target, err.message); } finally { btn.disabled = false; }
+  });
+}
+
+// ---------------- account ----------------
+const STEPS = ['Request received', 'Advisor assigned', 'Exploring homes', 'Site visit', 'Finalising', 'Home booked'];
+function renderAccount() {
+  const v = $('#account');
+  if (!S.me) { v.innerHTML = ''; return; }
+  const { customer: c, journey: j, advisor: a, requests, payments } = S.me;
+  const saved = S.projects.filter((p) => S.saved.has(p.id));
+  const waPhone = a?.phone ? (a.phone.startsWith('+') ? a.phone.slice(1) : `91${a.phone}`) : '';
+  v.innerHTML = `<div class="wrap">
+    <div class="acc-hero reveal"><div><p class="eyebrow">My home journey</p><h1>Hello, <span class="gold-text">${esc(c.first_name)}</span></h1></div>
+      <div class="hero-actions"><a class="btn soft" href="#/">← Browse homes</a><button class="btn dark" type="button" data-need="site_visit">Book a site visit</button></div></div>
+    <div class="acc-grid"><div>
+      <div class="panel reveal"><h3>🧭 Where you are</h3>
+        ${j ? `<p class="muted small">${esc(j.label)}${j.project ? ` · ${esc(j.project)}` : ''}${j.configuration ? ` · ${esc(j.configuration)}` : ''}</p>
+        <div class="track-steps">${STEPS.map((s, i) => `<div class="${i <= j.step ? 'done' : ''}">${s}</div>`).join('')}</div>` : '<p class="muted">Your request is being set up – your advisor will be in touch shortly.</p>'}</div>
+      <div class="panel reveal"><h3>✨ How can we help?</h3><div class="quick">
+        <button type="button" data-need="site_visit"><span>🚗</span><b>Site visit</b><small class="muted">Pick a date</small></button>
+        <button type="button" data-need="interior"><span>🛋️</span><b>Interiors</b><small class="muted">Design consultation</small></button>
+        <button type="button" data-need="home_loan"><span>🏦</span><b>Home loan</b><small class="muted">Eligibility & offers</small></button>
+        <button type="button" data-need="legal"><span>📜</span><b>Legal help</b><small class="muted">Agreement & registration</small></button>
+        <button type="button" data-need="management"><span>🔑</span><b>Rent / manage</b><small class="muted">Property management</small></button>
+        <button type="button" data-need="callback"><span>📞</span><b>Call me back</b><small class="muted">Any question</small></button></div></div>
+      <div class="panel reveal"><h3>❤️ Saved homes</h3>${saved.length ? `<div class="saved">${saved.map((p) => { const [c1, c2] = projColors(p); return `<button type="button" data-open="${p.id}" data-c1="${c1}" data-c2="${c2}"><b>${esc(p.name)}</b><small>${p.available} available · ${esc(p.location)}</small></button>`; }).join('')}</div>` : '<p class="muted">Tap 🤍 on any home to save it here.</p>'}</div>
+    </div><div>
+      <div class="panel reveal"><h3>🤝 Your advisor</h3>${a ? `<div class="advisor"><span class="avatar">${esc(a.name[0])}</span><div><b>${esc(a.name)}</b><div class="muted small">Krish Real Estate advisor</div></div></div>
+        <div class="hero-actions mt">${a.phone ? `<a class="btn dark" href="tel:${esc(a.phone)}">📞 Call</a><a class="btn soft" href="https://wa.me/${esc(waPhone)}" target="_blank" rel="noopener">💬 WhatsApp</a>` : ''}</div>` : '<p class="muted">An advisor is being assigned to you.</p>'}</div>
+      <div class="panel reveal"><h3>📋 My requests</h3><div class="list">${requests.length ? requests.map((r) => `<div class="row"><div><b>${esc(r.label)}</b><div class="small muted">${esc(r.details || '')}</div></div><span class="small muted">${new Date(r.created_at.replace(' ', 'T') + 'Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</span></div>`).join('') : '<p class="muted">Your enquiries will appear here.</p>'}</div></div>
+      <div class="panel reveal"><h3>💳 Payments</h3><div class="list">${payments.length ? payments.map((p) => `<div class="row"><div><b>${inr(p.amount)}</b> · ${esc(p.purpose)}<div class="small muted">${p.project ? `${esc(p.project)} ${esc(p.tower)}-${esc(p.unit_no)}` : ''}</div></div>${p.link ? `<a class="btn gold" href="${esc(p.link)}" target="_blank" rel="noopener">Pay now</a>` : `<span class="status ${p.status}">${p.status === 'paid' ? 'Paid ✓' : esc(p.status)}</span>`}</div>`).join('') : '<p class="muted">Payment links from your advisor appear here – pay securely with UPI, card or net banking.</p>'}</div></div>
+      <div class="panel reveal"><h3>⚙️ Account</h3><p class="small muted">${esc(c.phone)}${c.email ? ` · ${esc(c.email)}` : ''}</p><div class="hero-actions"><button class="btn soft" type="button" id="pwBtn">Change password</button><button class="btn ghost" type="button" id="logoutBtn">Sign out</button></div></div>
+    </div></div></div>`;
+  $$('.saved button', v).forEach((b) => { b.style.setProperty('--c1', b.dataset.c1); b.style.setProperty('--c2', b.dataset.c2); });
+  $('#logoutBtn').addEventListener('click', logout);
+  $('#pwBtn').addEventListener('click', () => {
+    const sheet = openModal(`<h2 id="modalTitle">Change password</h2><form class="form" id="pwForm">${field('current_password', 'Current password', '<input type="password" name="current_password" autocomplete="current-password" required>')}${field('new_password', 'New password', '<input type="password" name="new_password" autocomplete="new-password" minlength="8" required>')}<button class="btn gold" type="submit">Update</button></form>`);
+    $('#pwForm', sheet).addEventListener('submit', async (e) => { e.preventDefault(); try { await api('POST', '/c/api/password', Object.fromEntries(new FormData(e.target))); closeModal(); toast('Password updated ✅'); } catch (err) { formError(e.target, err.message); } });
+  });
+  observe(v);
+}
+async function logout() { await api('POST', '/c/api/logout', {}).catch(() => {}); S.me = null; await loadMe(); location.hash = '#/'; toast('Signed out. See you soon!'); }
+
+// ---------------- routing & events ----------------
+function route() {
+  const acc = location.hash === '#/account';
+  if (acc && !S.me) { location.hash = '#/'; openAuth('signin', 'Sign in to see your home journey.'); return; }
+  $('#landing').classList.toggle('hidden', acc);
+  $('#account').classList.toggle('hidden', !acc);
+  if (acc) { renderAccount(); scrollTo({ top: 0 }); }
+  dispatchEvent(new Event('scroll'));
+}
+addEventListener('hashchange', route);
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-scroll],[data-need],[data-need-guest],[data-auth],[data-open],[data-save],[data-cfg]');
+  if (!t) return;
+  if (t.dataset.save) { e.preventDefault(); e.stopPropagation(); toggleSave(t.dataset.save); return; }
+  e.preventDefault();
+  if (t.dataset.scroll !== undefined) {
+    const id = t.getAttribute('href');
+    $('#links').classList.remove('open'); $('#burger').setAttribute('aria-expanded', 'false');
+    if (location.hash === '#/account') { location.hash = '#/'; setTimeout(() => $(id)?.scrollIntoView({ behavior: 'smooth' }), 60); } else $(id)?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth' });
+  } else if (t.dataset.needGuest) { closeModal(); toast('Please create an account or call our office – we will help you reset your password.'); }
+  else if (t.dataset.need) { closeModal(); need(t.dataset.need, t.dataset.project); }
+  else if (t.dataset.auth) openAuth(t.dataset.auth);
+  else if (t.dataset.open) openProject(t.dataset.open);
+  else if (t.dataset.cfg !== undefined) { S.cfg = t.dataset.cfg; renderFilter(); renderProjects(); }
+});
+$$('.svc').forEach((s) => s.addEventListener('keydown', (e) => { if (e.key === 'Enter') need(s.dataset.need); }));
+$('#signinBtn').addEventListener('click', () => (S.me ? logout() : openAuth('signin')));
+$('#accountBtn').addEventListener('click', () => (S.me ? (location.hash = '#/account') : openAuth('signup')));
+$('#burger').addEventListener('click', () => { const open = $('#links').classList.toggle('open'); $('#burger').setAttribute('aria-expanded', String(open)); });
+
+// ---------------- boot ----------------
+setSvg($('#heroSkyline'), skyline('#f6efe0', '#e8dcc2', { w: 520, h: 420, towers: 5, seed: 3, dark: true }));
+observe();
+// An old staff-app service worker (from before the staff portal moved to /staff/) must not control the public site.
+if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistrations().then((rs) => rs.filter((r) => new URL(r.scope).pathname === '/').forEach((r) => r.unregister())).catch(() => {});
+Promise.all([loadProjects(), loadMe()]).then(route);

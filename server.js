@@ -178,7 +178,7 @@ app.use((req, res, next) => {
 app.use(express.json({ limit: '200kb', verify: (req, _res, buf) => { req.rawBody = buf; } }));
 app.use(['/hooks', '/p', '/pay'], express.urlencoded({ extended: false, limit: '100kb', verify: (req, _res, buf) => { req.rawBody = buf; } }));
 // State-changing API calls must be JSON; together with SameSite=Strict cookies this blocks CSRF.
-app.use('/api', (req, _res, next) => {
+app.use(['/api', '/c/api'], (req, _res, next) => {
   if (['POST', 'PUT', 'DELETE'].includes(req.method) && !req.is('application/json')) {
     return next(new HttpError(415, 'Requests must be JSON'));
   }
@@ -636,6 +636,8 @@ app.delete('/api/leads/:id', adminOnly, wrap((req) => {
   transaction(() => {
     freeLeadUnits(lead.id);
     db.prepare('DELETE FROM activities WHERE lead_id = ?').run(lead.id);
+    db.prepare('UPDATE customers SET lead_id = NULL WHERE lead_id = ?').run(lead.id);
+    db.prepare('UPDATE customer_requests SET lead_id = NULL WHERE lead_id = ?').run(lead.id);
     db.prepare('UPDATE calls SET lead_id = NULL WHERE lead_id = ?').run(lead.id);
     db.prepare('UPDATE payments SET lead_id = NULL WHERE lead_id = ?').run(lead.id);
     db.prepare('DELETE FROM leads WHERE id = ?').run(lead.id);
@@ -1883,6 +1885,168 @@ app.get('/api/calls', wrap((req) => {
   const tot = calls.reduce((t, c) => { t.total++; if (c.status === 'answered') { t.answered++; t.talk += c.duration_sec; } return t; }, { total: 0, answered: 0, talk: 0 });
   return { calls, pending, unreturned, executives: exec, trend, by_source: bySource, totals: { ...tot, unreturned: unreturned.length }, provider: telephony().provider };
 }));
+
+// ======================= Public website: customer accounts (no access to the staff portal) =======================
+const CUST_COOKIE = 'krish_cust';
+const CUST_SESSION_DAYS = 30;
+const PORTAL_INTEGRATION = 'Customer portal – website sign-ups';
+const REQUEST_KINDS = {
+  property: 'Interested in a property', site_visit: 'Site visit request', interior: 'Interior design consultation', home_loan: 'Home loan assistance',
+  legal: 'Legal & registration help', nri: 'NRI desk', management: 'Property management / rental', callback: 'Call-back request',
+};
+const FRIENDLY_STAGE = { registered: 'Request received', onboarded: 'Advisor assigned', project_explained: 'Exploring options', floor_plan: 'Exploring options',
+  pricing: 'Pricing shared', site_visit: 'Site visit done', negotiation: 'Finalising your home', booked: 'Home booked 🎉' };
+
+function portalIntegration() {
+  let i = db.prepare("SELECT * FROM integrations WHERE platform = 'website' AND name = ?").get(PORTAL_INTEGRATION);
+  if (!i) {
+    let pid;
+    do pid = `KRE-WEB-${randId(4)}`; while (db.prepare('SELECT 1 FROM integrations WHERE public_id = ?').get(pid));
+    db.prepare('INSERT INTO integrations (public_id, platform, name, token) VALUES (?, ?, ?, ?)').run(pid, 'website', PORTAL_INTEGRATION, crypto.randomBytes(16).toString('hex'));
+    i = db.prepare('SELECT * FROM integrations WHERE public_id = ?').get(pid);
+  }
+  return i;
+}
+function setCustCookie(req, res, c) {
+  const token = sign({ cid: c.id, tv: c.token_version, t: 'c', exp: Date.now() + CUST_SESSION_DAYS * 86400e3 });
+  const secure = process.env.COOKIE_SECURE === '1' || req.secure ? '; Secure' : '';
+  res.setHeader('Set-Cookie', `${CUST_COOKIE}=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${CUST_SESSION_DAYS * 86400}${secure}`);
+}
+function currentCustomer(req) {
+  const p = unsign(readCookie(req, CUST_COOKIE));
+  if (!p || p.t !== 'c') return null;
+  const c = db.prepare('SELECT * FROM customers WHERE id = ?').get(p.cid);
+  return c && c.token_version === p.tv ? c : null;
+}
+const custAuth = (req, _res, next) => { const c = currentCustomer(req); if (!c) return next(new HttpError(401, 'Please sign in')); req.customer = c; next(); };
+const custRate = new Map();
+function customerRateLimit(id) {
+  const now = Date.now();
+  const r = (custRate.get(id) || []).filter((t) => now - t < 3600e3);
+  if (r.length >= 30) throw new HttpError(429, 'Too many requests – your advisor will contact you shortly.');
+  r.push(now); custRate.set(id, r);
+}
+// Every customer action is mirrored into the staff lead pipeline (existing open lead is reused).
+function customerToLead(c, d) {
+  const r = ingestLead(portalIntegration(), { name: c.name, phone: c.phone, email: c.email, city: c.city, ...d }, { kind: 'lead', payload: { customer_id: c.id, ...d }, label: 'Customer portal' });
+  if (r.lead.id !== c.lead_id) db.prepare('UPDATE customers SET lead_id = ? WHERE id = ?').run(r.lead.id, c.id);
+  return r.lead;
+}
+function publicCustomer(c) {
+  return { id: c.id, name: c.name, first_name: c.name.split(' ')[0], phone: c.phone, email: c.email, city: c.city, since: c.created_at };
+}
+
+app.get('/c/api/projects', wrap((_req, res) => {
+  releaseExpiredHolds();
+  res.setHeader('Cache-Control', 'public, max-age=60');
+  return db.prepare(`SELECT ${projectColumns} FROM projects WHERE active = 1 ORDER BY name`).all().map((p) => {
+    const cfg = db.prepare(`SELECT configuration, COUNT(*) AS total, SUM(status = 'available') AS available, MIN(area_sqft) AS min_area, MAX(area_sqft) AS max_area,
+        MIN(area_sqft * COALESCE(rate_override, ?)) AS min_price, MAX(area_sqft * COALESCE(rate_override, ?)) AS max_price, GROUP_CONCAT(DISTINCT facing) AS facings
+      FROM units WHERE project_id = ? GROUP BY configuration ORDER BY MIN(area_sqft)`).all(p.basic_rate || 0, p.basic_rate || 0, p.id);
+    return {
+      id: p.id, name: p.name, location: p.location, address: p.address, rera: p.rera, status: p.status, possession: p.possession,
+      price_from: p.price_from, price_to: p.price_to, basic_rate: p.basic_rate, configurations: p.configurations, amenities: p.amenities, description: p.description,
+      logo_color: p.logo_color, logo_motif: p.logo_motif,
+      units: cfg.reduce((t, r) => t + r.total, 0), available: cfg.reduce((t, r) => t + (r.available || 0), 0),
+      by_config: cfg.map((r) => ({ ...r, available: r.available || 0, min_price: p.basic_rate ? r.min_price : null, max_price: p.basic_rate ? r.max_price : null })),
+    };
+  });
+}));
+
+app.post('/c/api/signup', wrap((req, res) => {
+  publicRateLimit(req);
+  const b = req.body || {};
+  const name = str(b.name, 120);
+  const phone = normalizeLeadPhone(b.phone);
+  const email = str(b.email, 120);
+  if (name.length < 2) throw bad('Please enter your full name');
+  if (!phone) throw bad('Enter a valid mobile number (10 digits, or +country code)');
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw bad('Email address looks invalid');
+  validatePassword(b.password);
+  if (b.consent !== true) throw bad('Please agree to be contacted about your enquiry');
+  if (db.prepare('SELECT 1 FROM customers WHERE phone = ?').get(phone)) throw new HttpError(409, 'This mobile number is already registered. Please sign in.');
+  const info = db.prepare('INSERT INTO customers (name, phone, email, city, password_hash) VALUES (?, ?, ?, ?, ?)')
+    .run(name, phone, email, str(b.city, 60), hashPassword(b.password));
+  const c = db.prepare('SELECT * FROM customers WHERE id = ?').get(info.lastInsertRowid);
+  const looking = [b.configuration && str(b.configuration, 30), b.budget && `budget ${str(b.budget, 40)}`, b.project && str(b.project, 80)].filter(Boolean).join(', ');
+  customerToLead(c, { project: str(b.project, 80), configuration: str(b.configuration, 30), budget: str(b.budget, 40),
+    message: `Created a customer account on the website${looking ? ` · looking for ${looking}` : ''}${b.message ? ` — "${str(b.message, 300)}"` : ''}`, campaign: 'Website sign-up' });
+  setCustCookie(req, res, c);
+  return { ok: true };
+}));
+
+app.post('/c/api/login', wrap((req, res) => {
+  const b = req.body || {};
+  const phone = normalizeLeadPhone(b.phone);
+  const key = `c|${req.ip}|${phone || b.phone}`;
+  checkRateLimit(key);
+  const c = phone && db.prepare('SELECT * FROM customers WHERE phone = ?').get(phone);
+  if (!c || !verifyPassword(String(b.password || ''), c.password_hash)) { recordFailure(key); throw new HttpError(401, 'Incorrect mobile number or password'); }
+  loginFailures.delete(key);
+  db.prepare("UPDATE customers SET last_login_at = datetime('now') WHERE id = ?").run(c.id);
+  setCustCookie(req, res, c);
+  return { ok: true };
+}));
+
+app.post('/c/api/logout', (_req, res) => {
+  res.setHeader('Set-Cookie', `${CUST_COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0`);
+  res.json({ ok: true });
+});
+
+app.get('/c/api/me', wrap((req) => {
+  const c = currentCustomer(req);
+  if (!c) return { customer: null };
+  const lead = c.lead_id ? db.prepare('SELECT l.*, u.first_name AS adv_first, u.last_name AS adv_last, u.phone AS adv_phone FROM leads l LEFT JOIN users u ON u.id = l.assigned_to WHERE l.id = ?').get(c.lead_id) : null;
+  const requests = db.prepare('SELECT r.id, r.kind, r.details, r.created_at, p.name AS project FROM customer_requests r LEFT JOIN projects p ON p.id = r.project_id WHERE r.customer_id = ? ORDER BY r.id DESC LIMIT 50').all(c.id)
+    .map((r) => ({ ...r, label: REQUEST_KINDS[r.kind] || r.kind }));
+  const payments = db.prepare(`SELECT pm.id, pm.amount, pm.purpose, pm.status, pm.token, pm.created_at, pm.paid_at, pr.name AS project, u.tower, u.unit_no
+      FROM payments pm LEFT JOIN units u ON u.id = pm.unit_id LEFT JOIN projects pr ON pr.id = u.project_id
+      WHERE pm.lead_id IN (SELECT id FROM leads WHERE phone = ?) AND pm.status IN ('created','paid','refunded') ORDER BY pm.id DESC LIMIT 30`).all(c.phone)
+    .map(({ token, ...p }) => ({ ...p, link: p.status === 'created' ? `/pay/${token}` : null }));
+  const stages = Object.keys(FRIENDLY_STAGE);
+  return {
+    customer: publicCustomer(c),
+    journey: lead ? { stage: lead.status === 'lost' ? 'closed' : lead.stage, label: lead.status === 'lost' ? 'Closed – tell us if you want to restart' : FRIENDLY_STAGE[lead.stage] || 'In progress',
+      step: lead.status === 'won' ? 5 : Math.min(4, [0, 1, 2, 2, 3, 4, 4, 5][stages.indexOf(lead.stage)] ?? 0), won: lead.status === 'won', project: lead.project, configuration: lead.configuration } : null,
+    advisor: lead?.adv_first ? { name: `${lead.adv_first} ${lead.adv_last || ''}`.trim(), phone: lead.adv_phone } : null,
+    requests, payments,
+  };
+}));
+
+app.post('/c/api/requests', custAuth, wrap((req) => {
+  const c = req.customer;
+  customerRateLimit(c.id);
+  const b = req.body || {};
+  if (!REQUEST_KINDS[b.kind]) throw bad('Choose what you need help with');
+  const project = b.project_id ? db.prepare('SELECT id, name FROM projects WHERE id = ? AND active = 1').get(Number(b.project_id)) : null;
+  let when = '';
+  if (b.kind === 'site_visit') {
+    if (!b.visit_date) throw bad('Choose a date for your site visit');
+    const d = new Date(`${b.visit_date}T00:00:00+05:30`);
+    if (Number.isNaN(d.getTime()) || d < new Date(Date.now() - 86400e3) || d > new Date(Date.now() + 120 * 86400e3)) throw bad('Choose a date within the next few months');
+    when = `${d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' })}${b.visit_slot ? `, ${str(b.visit_slot, 20)}` : ''}`;
+  }
+  const parts = [REQUEST_KINDS[b.kind], project && project.name, b.configuration && str(b.configuration, 30), when && `visit ${when}`, b.budget && `budget ${str(b.budget, 40)}`, b.area && `${str(b.area, 20)} sq ft`].filter(Boolean);
+  const details = `${parts.slice(1).join(' · ')}${b.message ? `${parts.length > 1 ? ' — ' : ''}${str(b.message, 600)}` : ''}`;
+  const lead = customerToLead(c, { project: project?.name || '', configuration: str(b.configuration, 30), budget: str(b.budget, 40),
+    message: `🌐 ${parts.join(' · ')}${b.message ? ` — "${str(b.message, 600)}"` : ''}`, campaign: REQUEST_KINDS[b.kind] });
+  if (b.kind === 'site_visit' && lead.status === 'open') {
+    const visit = new Date(`${b.visit_date}T${b.visit_slot === 'Evening' ? '17' : b.visit_slot === 'Afternoon' ? '14' : '11'}:00:00+05:30`);
+    db.prepare('UPDATE leads SET next_follow_up = ? WHERE id = ?').run(visit.toISOString().replace('T', ' ').slice(0, 19), lead.id);
+  }
+  db.prepare('INSERT INTO customer_requests (customer_id, lead_id, kind, project_id, details) VALUES (?, ?, ?, ?, ?)').run(c.id, lead.id, b.kind, project?.id ?? null, details.slice(0, 1000));
+  return { ok: true };
+}));
+
+app.post('/c/api/password', custAuth, wrap((req, res) => {
+  const b = req.body || {};
+  if (!verifyPassword(String(b.current_password || ''), req.customer.password_hash)) throw bad('Current password is incorrect');
+  validatePassword(b.new_password);
+  db.prepare('UPDATE customers SET password_hash = ?, token_version = token_version + 1 WHERE id = ?').run(hashPassword(b.new_password), req.customer.id);
+  setCustCookie(req, res, db.prepare('SELECT * FROM customers WHERE id = ?').get(req.customer.id));
+  return { ok: true };
+}));
+app.use('/c', (_req, _res, next) => next(new HttpError(404, 'Not found')));
 
 // ---------- Static & errors ----------
 app.use(express.static(path.join(__dirname, 'public'), { index: 'index.html', maxAge: 0 }));

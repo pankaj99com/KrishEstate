@@ -1,22 +1,201 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0f5c4d">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Krish CRM">
-  <title>Krish Real Estate – Sales Tracker</title>
-  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#062e27">
+  <title>Krish Real Estate – My mission: a home for everyone</title>
+  <meta name="description" content="Premium homes across Bangalore with honest per-square-foot pricing, live flat availability, interiors crafted by Krish and one trusted advisor from first visit to move-in.">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/icon.svg">
-  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/site.css">
 </head>
 <body>
-  <div id="app"><div class="loading">Loading…</div></div>
-  <dialog id="modal"></dialog>
-  <div id="toast" class="hidden" role="status" aria-live="polite"></div>
-  <script src="/app.js"></script>
+  <div id="progress" aria-hidden="true"></div>
+
+  <header class="nav" id="nav">
+    <a class="brand" href="#/" aria-label="Krish Real Estate home">
+      <svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="110" fill="currentColor"/><path d="M256 96 96 224v192h112V304h96v112h112V224z" fill="#062e27"/><rect x="236" y="196" width="40" height="40" rx="6" fill="#c9a54a"/></svg>
+      <span><b>Krish</b> Real Estate</span>
+    </a>
+    <nav class="links" id="links" aria-label="Main">
+      <a href="#projects" data-scroll>Homes</a>
+      <a href="#interiors" data-scroll>Interiors</a>
+      <a href="#services" data-scroll>Services</a>
+      <a href="#journey" data-scroll>How it works</a>
+      <a href="#promise" data-scroll>Our promise</a>
+    </nav>
+    <div class="nav-cta">
+      <button class="btn ghost" id="signinBtn" type="button">Sign in</button>
+      <button class="btn gold" id="accountBtn" type="button">Create free account</button>
+      <button class="burger" id="burger" type="button" aria-label="Menu" aria-expanded="false"><span></span><span></span><span></span></button>
+    </div>
+  </header>
+
+  <!-- ============ Public landing ============ -->
+  <main id="landing">
+    <section class="hero" id="top">
+      <div class="hero-bg" aria-hidden="true"><span class="orb o1"></span><span class="orb o2"></span><span class="grain"></span></div>
+      <div class="hero-in">
+        <div class="hero-copy">
+          <p class="eyebrow reveal">My mission</p>
+          <h1 class="hero-title" aria-label="A home for everyone.">
+            <span class="w">A</span> <span class="w">home</span> <span class="w">for</span> <span class="w gold-text">everyone.</span>
+          </h1>
+          <p class="lead reveal">Premium homes across Bangalore, honest pricing per square foot, interiors crafted to the last detail — and one trusted advisor walking beside you from the first visit to the day you get your keys.</p>
+          <div class="hero-actions reveal">
+            <a class="btn gold big" href="#projects" data-scroll>Explore homes <span aria-hidden="true">→</span></a>
+            <button class="btn line big" type="button" data-need="interior">Design my interiors</button>
+          </div>
+          <ul class="hero-facts reveal" id="heroFacts">
+            <li><b data-count="0" id="factHomes">—</b><span>homes ready to choose</span></li>
+            <li><b data-count="0" id="factProjects">—</b><span>signature projects</span></li>
+            <li><b>48 h</b><span>free flat hold</span></li>
+          </ul>
+        </div>
+        <div class="hero-art" aria-hidden="true">
+          <svg class="skyline" id="heroSkyline" viewBox="0 0 520 420" preserveAspectRatio="xMidYMax meet"></svg>
+          <div class="float-card fc1"><span class="dot"></span><div><b id="liveCount">Live</b><small>available right now</small></div></div>
+          <div class="float-card fc2"><span>🔑</span><div><b>Book online</b><small>secure UPI · card · net banking</small></div></div>
+          <div class="float-card fc3"><span>🛋️</span><div><b>Interiors by Krish</b><small>design → turnkey execution</small></div></div>
+        </div>
+      </div>
+      <a class="scroll-cue" href="#mission" data-scroll aria-label="Scroll down"><span></span></a>
+    </section>
+
+    <div class="marquee" aria-hidden="true"><div class="track" id="marquee"></div></div>
+
+    <section class="mission" id="mission">
+      <div class="wrap">
+        <p class="eyebrow reveal">Why we exist</p>
+        <blockquote class="manifesto reveal">Every family deserves a home they are <em>proud</em> to walk into — <span class="gold-text">priced honestly</span>, built carefully and designed beautifully.</blockquote>
+        <div class="pillars">
+          <article class="pillar reveal"><i>⚖️</i><h3>Honest pricing</h3><p>Every flat shows its size, dimensions and price per square foot. No hidden “floor-rise surprises” at the last minute.</p></article>
+          <article class="pillar reveal"><i>🧭</i><h3>One advisor, start to finish</h3><p>A dedicated Krish advisor answers your calls, arranges visits, explains every document and stays with you after possession.</p></article>
+          <article class="pillar reveal"><i>✨</i><h3>Move-in ready</h3><p>From modular kitchens to lighting, our interior studio turns a new flat into your home — on one plan, with one team.</p></article>
+        </div>
+      </div>
+    </section>
+
+    <section class="projects" id="projects">
+      <div class="wrap">
+        <div class="sec-head">
+          <div><p class="eyebrow reveal">Live availability</p><h2 class="reveal">Homes we are proud to offer</h2></div>
+          <p class="sec-sub reveal">Availability updates in real time from our sales floor. Save the homes you love and our advisor will reach out with floor plans and the best units.</p>
+        </div>
+        <div class="filter reveal" id="cfgFilter" role="tablist" aria-label="Filter by configuration"></div>
+        <div class="proj-grid" id="projGrid"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div>
+      </div>
+    </section>
+
+    <section class="interiors" id="interiors">
+      <div class="wrap split">
+        <div class="int-art reveal" aria-hidden="true">
+          <svg viewBox="0 0 420 340" class="room">
+            <defs><linearGradient id="wall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6efe0"/><stop offset="1" stop-color="#eadcc0"/></linearGradient></defs>
+            <rect x="10" y="10" width="400" height="320" rx="26" fill="url(#wall)"/>
+            <rect x="10" y="250" width="400" height="80" rx="0" fill="#d9c49b"/>
+            <g class="draw" fill="none" stroke="#062e27" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="40" y="60" width="110" height="130" rx="8"/><path d="M95 60v130M40 125h110"/>
+              <path d="M180 250v-60h170v60M180 190c0-22 18-30 40-30h90c22 0 40 8 40 30"/><path d="M200 250v18M330 250v18"/>
+              <path d="M300 60v70M280 130h40l-8 20h-24z"/><circle cx="300" cy="55" r="6"/>
+              <path d="M55 250v-30h60v30M70 220v-25h30v25"/><path d="M372 250v-90"/><path d="M372 160c-18 0-26-16-20-30 12 6 20 14 20 30zM372 175c16 0 26-12 22-26-12 4-20 12-22 26z"/>
+            </g>
+            <g class="glow"><circle cx="300" cy="150" r="34" fill="#f4d58d" opacity=".35"/></g>
+          </svg>
+          <div class="int-badge"><b>3D concept</b><small>before a single nail</small></div>
+        </div>
+        <div class="int-copy">
+          <p class="eyebrow reveal">Interiors by Krish</p>
+          <h2 class="reveal">Your flat, styled to feel like <span class="gold-text">you</span>.</h2>
+          <p class="sec-sub reveal">Our in-house studio designs and delivers complete interiors for Krish homes and any apartment in Bangalore — one designer, one budget, one handover.</p>
+          <ul class="ticks reveal">
+            <li>Modular kitchens &amp; wardrobes with branded hardware</li>
+            <li>False ceilings, layered lighting &amp; smart-home ready wiring</li>
+            <li>Space planning, Vastu-aware layouts &amp; custom furniture</li>
+            <li>Turnkey execution with a single point of contact</li>
+          </ul>
+          <div class="tiers">
+            <article class="tier reveal"><h3>Essential</h3><p>Smart, durable finishes for a beautiful first home.</p><span>Kitchen · wardrobes · lighting</span></article>
+            <article class="tier featured reveal"><span class="tag">Most loved</span><h3>Signature</h3><p>Designer palettes, premium laminates and statement pieces.</p><span>Everything in Essential + décor &amp; ceilings</span></article>
+            <article class="tier reveal"><h3>Luxe</h3><p>Bespoke joinery, veneers, automation and curated art.</p><span>Fully bespoke · smart home · styling</span></article>
+          </div>
+          <button class="btn gold big reveal" type="button" data-need="interior">Book a design consultation</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="services" id="services">
+      <div class="wrap">
+        <div class="sec-head"><div><p class="eyebrow reveal">Beyond the sale</p><h2 class="reveal">Everything your home journey needs</h2></div>
+          <p class="sec-sub reveal">One relationship for buying, financing, paperwork, design and care — so you never have to chase five different people.</p></div>
+        <div class="svc-grid">
+          <article class="svc reveal" data-need="home_loan" tabindex="0"><i>🏦</i><h3>Home loan assistance</h3><p>Eligibility check, document checklist and help comparing offers from leading lenders.</p><span>Get help →</span></article>
+          <article class="svc reveal" data-need="legal" tabindex="0"><i>📜</i><h3>Legal &amp; registration</h3><p>Title checks, agreement review, stamp duty guidance and registration support.</p><span>Talk to us →</span></article>
+          <article class="svc reveal" data-need="interior" tabindex="0"><i>🛋️</i><h3>Interior design</h3><p>3D concepts, transparent quotes and turnkey execution by our own studio.</p><span>Book consultation →</span></article>
+          <article class="svc reveal" data-need="nri" tabindex="0"><i>🌏</i><h3>NRI desk</h3><p>Video walkthroughs, digital paperwork and a single advisor across time zones.</p><span>Connect →</span></article>
+          <article class="svc reveal" data-need="management" tabindex="0"><i>🔑</i><h3>Property management</h3><p>Tenant search, rent collection, maintenance and handover inspections.</p><span>Enquire →</span></article>
+          <article class="svc reveal" data-need="site_visit" tabindex="0"><i>🚗</i><h3>Guided site visits</h3><p>Pick a date and time — your advisor shows you the model flat and the best units.</p><span>Book a visit →</span></article>
+        </div>
+      </div>
+    </section>
+
+    <section class="journey" id="journey">
+      <div class="wrap">
+        <div class="sec-head center"><p class="eyebrow reveal">How it works</p><h2 class="reveal">From “just looking” to “welcome home”</h2></div>
+        <ol class="steps" id="steps">
+          <li class="reveal"><span>1</span><h3>Tell us your dream</h3><p>Create a free account and share the size, budget and area you love.</p></li>
+          <li class="reveal"><span>2</span><h3>Meet your advisor</h3><p>A dedicated Krish advisor calls you — usually within minutes.</p></li>
+          <li class="reveal"><span>3</span><h3>Visit &amp; choose</h3><p>See live availability floor by floor and hold your favourite flat for 48 hours.</p></li>
+          <li class="reveal"><span>4</span><h3>Book securely</h3><p>Pay your booking token online with UPI, card or net banking.</p></li>
+          <li class="reveal"><span>5</span><h3>Design your interiors</h3><p>Our studio plans, quotes and delivers — ready before you move.</p></li>
+          <li class="reveal"><span>6</span><h3>Move in</h3><p>Keys, paperwork and after-care, all with the same team.</p></li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="promise" id="promise">
+      <div class="wrap">
+        <div class="sec-head center"><p class="eyebrow reveal">The Krish promise</p><h2 class="reveal">Luxury is how you are treated</h2></div>
+        <div class="stats">
+          <div class="stat reveal"><b id="statHomes" data-count="0">—</b><span>homes across Bangalore</span></div>
+          <div class="stat reveal"><b id="statLocal" data-count="0">—</b><span>prime localities</span></div>
+          <div class="stat reveal"><b>100%</b><span>per-sq-ft price transparency</span></div>
+          <div class="stat reveal"><b>1</b><span>advisor for your whole journey</span></div>
+        </div>
+        <div class="promises">
+          <article class="reveal"><h3>Every call, answered</h3><p>Your enquiry reaches a named advisor instantly. If we miss your call, we call you back — that is tracked, not hoped for.</p></article>
+          <article class="reveal"><h3>Every rupee, explained</h3><p>Size × rate per square foot, clearly shown. Online payments with instant receipts.</p></article>
+          <article class="reveal"><h3>Every detail, designed</h3><p>From the floor plan to the last light fitting — one team, one standard of finish.</p></article>
+        </div>
+      </div>
+    </section>
+
+    <section class="cta" id="join">
+      <div class="wrap cta-in reveal">
+        <h2>Your key is waiting.</h2>
+        <p>Create a free account in 30 seconds — save homes, book visits, plan interiors and track every step with your advisor.</p>
+        <div class="hero-actions"><button class="btn gold big" type="button" data-auth="signup">Create my free account</button><button class="btn line big" type="button" data-need="callback">Request a call back</button></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ============ Customer account ============ -->
+  <main id="account" class="hidden" aria-live="polite"></main>
+
+  <footer class="foot">
+    <div class="wrap foot-in">
+      <div><a class="brand" href="#/"><svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="110" fill="currentColor"/><path d="M256 96 96 224v192h112V304h96v112h112V224z" fill="#062e27"/><rect x="236" y="196" width="40" height="40" rx="6" fill="#c9a54a"/></svg><span><b>Krish</b> Real Estate</span></a>
+        <p>My mission: a home for everyone.<br>Bangalore, Karnataka.</p></div>
+      <div><h4>Explore</h4><a href="#projects" data-scroll>Homes</a><a href="#interiors" data-scroll>Interiors</a><a href="#services" data-scroll>Services</a><a href="#journey" data-scroll>How it works</a></div>
+      <div><h4>Customers</h4><a href="#" data-auth="signup">Create account</a><a href="#" data-auth="signin">Sign in</a><a href="#" data-need="callback">Request a call back</a></div>
+      <div><h4>Team</h4><a href="/staff/" class="staff-link">Staff login →</a></div>
+    </div>
+    <p class="fine wrap">Project details, availability and prices are indicative and subject to change; RERA registration numbers are shared on each project page. © Krish Real Estate.</p>
+  </footer>
+
+  <div id="modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle"><div class="sheet" id="sheet"></div></div>
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  <script src="/site.js"></script>
 </body>
 </html>

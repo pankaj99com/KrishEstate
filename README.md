@@ -4,6 +4,17 @@ A mobile-friendly web app to register every customer your sales team handles, tr
 (onboarding → project explained → floor plans → pricing → site visit → negotiation → booking) and give the admin
 a live dashboard of what every sales person is actually doing.
 
+It has two completely separate parts:
+
+| Address | Who | What |
+|---------|-----|------|
+| `/` | Public / customers | Luxury website (“My mission: a home for everyone”) – live projects & availability, interiors, home loans, legal, NRI & property-management services. Customers **create their own account**, save homes, book site visits and request services, then track their journey, advisor and payment links under **My account**. |
+| `/staff/` | Admin & sales team | The internal sales tracker (dashboard, leads, flats, calls, integrations…). Customers can never reach it – separate login, cookie and API (`/c/api` vs `/api`). |
+
+**Every customer sign-up and request becomes a lead automatically** (integration *“Customer portal – website sign-ups”*,
+ID `KRE-WEB-…`), is auto-assigned round-robin to a sales person, and the request appears in the lead's timeline.
+Site-visit requests also set the lead's next follow-up. An existing open lead with the same mobile number is reused (no duplicates).
+
 ## Run it
 
 > **Step-by-step installation (PC, online server, phones, backups): see [INSTALL.md](INSTALL.md).**
@@ -16,8 +27,9 @@ npm.cmd install
 npm.cmd start            # real data  -> data\krish.db  (http://localhost:3000)
 ```
 
-On first launch open the URL and create the **admin account** (your mobile number + password).
+On first launch open `http://localhost:3000/staff/` and create the **admin account** (your mobile number + password).
 Then go to **Team → Add sales person** for each of your 5 sales people and give them their initial password.
+The public customer website is at `http://localhost:3000/`.
 
 Try it with sample data first (separate `data\demo.db`, your real data is untouched):
 
@@ -29,8 +41,9 @@ Delete `data\demo.db` to regenerate the demo.
 
 ## Use on mobile
 
-* Same Wi‑Fi: open `http://<your-PC-IP>:3000` on the phone (allow Node through Windows Firewall).
-* Install like an app: Chrome (Android) → ⋮ → *Install app / Add to Home screen*; iPhone Safari → Share → *Add to Home Screen*.
+* Same Wi‑Fi: open `http://<your-PC-IP>:3000/staff/` on the phone (allow Node through Windows Firewall).
+* Install like an app: open `/staff/`, then Chrome (Android) → ⋮ → *Install app / Add to Home screen*; iPhone Safari → Share → *Add to Home Screen*.
+  (If you installed it before the public website was added, remove the old icon and install again from `/staff/`.)
 * For use from anywhere, host it (see below).
 
 ## How it works

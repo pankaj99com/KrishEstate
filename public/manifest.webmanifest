@@ -1,8 +1,9 @@
-﻿{
+{
   "name": "Krish Real Estate – Sales Tracker",
   "short_name": "Krish CRM",
-  "start_url": "/",
-  "scope": "/",
+  "id": "/staff/",
+  "start_url": "/staff/",
+  "scope": "/staff/",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#0f5c4d",

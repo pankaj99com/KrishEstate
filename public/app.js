@@ -1954,4 +1954,8 @@ function viewProfile(view) {
 // ================= Boot =================
 window.addEventListener('hashchange', router);
 router();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+if ('serviceWorker' in navigator) {
+  // The staff app now lives under /staff/; remove the old site-wide worker from earlier versions.
+  navigator.serviceWorker.getRegistrations().then((regs) => regs.filter((r) => new URL(r.scope).pathname === '/').forEach((r) => r.unregister())).catch(() => {});
+  navigator.serviceWorker.register('/sw.js', { scope: '/staff/' }).catch(() => {});
+}
