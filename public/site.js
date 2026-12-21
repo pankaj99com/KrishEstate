@@ -10,7 +10,7 @@ const PALETTE = [['#14b8a6', '#065f46'], ['#3b82f6', '#1e3a8a'], ['#06b6d4', '#1
   ['#22c55e', '#14532d'], ['#ec4899', '#831843'], ['#64748b', '#0f172a'], ['#f97316', '#7c2d12'], ['#6366f1', '#312e81'], ['#eab308', '#713f12']];
 const KIND = {
   property: ['I’m interested', 'Tell us what you’d like to know – floor plans, best units, pricing.'], site_visit: ['Book a site visit', 'Pick a day – your advisor will confirm the time and meet you at the site.'],
-  interior: ['Interior design consultation', 'Share your flat size and style – our designer will call to plan a 3D concept.'], home_loan: ['Home loan assistance', 'We’ll check eligibility and help you compare offers.'],
+  interior: ['Interior design consultation', 'Just a few simple questions – no measurements or technical details needed. Our designer will call you to plan it together.'], home_loan: ['Home loan assistance', 'We’ll check eligibility and help you compare offers.'],
   legal: ['Legal & registration help', 'Agreement review, title checks and registration support.'], nri: ['NRI desk', 'Video walkthroughs and digital paperwork across time zones.'],
   management: ['Property management', 'Tenant search, rent collection and maintenance.'], callback: ['Request a call back', 'Leave a note – your advisor will call you shortly.'],
   aftercare: ['Owner care request', 'Already own a Krish home? Tell us what you need – repairs, rental, resale or renovation.'],
@@ -216,6 +216,24 @@ async function loadMe() {
 }
 
 // ---------------- requests ----------------
+// Interior consultation form: plain-language questions, no technical specs.
+const ROOMS_PICK = [['Full home', '🏠'], ['Living & dining', '🛋️'], ['Kitchen', '🍳'], ['Bedrooms', '🛏️'], ['Wardrobes', '🚪'], ['Bathrooms', '🛁'], ['Pooja space', '🪔'], ['Kids’ room', '🧸'], ['Balcony', '🌿']];
+const pick = (name, items, type = 'radio', sel = '') => `<div class="pick" role="group">${items.map(([v, ico]) => `<label><input type="${type}" name="${name}" value="${esc(v)}"${v === sel ? ' checked' : ''}><span>${ico ? `${ico} ` : ''}${esc(v)}</span></label>`).join('')}</div>`;
+function interiorFields(projectId) {
+  const pj = S.projects.map((p) => `<option value="${p.id}"${Number(projectId) === p.id ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
+  return `<div class="q"><b>1. Where is the home?</b>
+      <div class="two">${field('location', 'Area / locality and city', '<input name="location" required maxlength="120" placeholder="e.g. HSR Layout, Bangalore" autocomplete="address-level2">')}
+      ${field('project_id', 'Is it a Krish home?', `<select name="project_id"><option value="">No – another apartment / house</option>${pj}</select>`)}</div></div>
+    <div class="q"><b>2. About the home</b>
+      <div class="two">${field('home_type', 'Type of home', `<select name="home_type">${opts(['1 BHK', '2 BHK', '3 BHK', '4 BHK', 'Villa / independent house', 'Office / shop'], '', 'Select…')}</select>`)}
+      ${field('home_status', 'Right now it is…', `<select name="home_status">${opts(['New – keys received, empty', 'Still under construction', 'We live there – need a makeover'], '', 'Select…')}</select>`)}</div></div>
+    <div class="q"><b>3. Which spaces should we design?</b>${pick('rooms', ROOMS_PICK, 'checkbox')}</div>
+    <div class="q"><b>4. What feel do you like?</b>${pick('style', [['Simple & modern', '✨'], ['Warm Indian', '🪔'], ['Premium luxury', '💎'], ['Not sure – help me', '🤔']], 'radio', 'Not sure – help me')}</div>
+    <div class="q"><b>5. Budget &amp; timing</b>
+      <div class="two">${field('budget', 'Rough budget', `<select name="budget">${opts(['Under ₹3 L', '₹3 – 6 L', '₹6 – 12 L', '₹12 – 25 L', 'Above ₹25 L', 'Not sure yet'], '', 'Select…')}</select>`)}
+      ${field('timeline', 'When do you need it?', `<select name="timeline">${opts(['As soon as possible', 'In 1–3 months', 'In 3–6 months', 'Just exploring'], '', 'Select…')}</select>`)}</div></div>`;
+}
+
 function need(kind, projectId, note = '') {
   if (S.staff && !S.me) { toast('You are signed in as a team member – record customer requests in your dashboard.'); return; }
   if (!S.me) { S.pending = { kind, project: projectId, note }; openAuth('signup', `Create a free account so your advisor can help with: ${KIND[kind][0].toLowerCase()}. Already registered? Use “Sign in”.`); return; }
@@ -223,15 +241,31 @@ function need(kind, projectId, note = '') {
   const today = new Date(Date.now() + 86400e3).toISOString().slice(0, 10);
   const pj = S.projects.map((p) => `<option value="${p.id}"${Number(projectId) === p.id ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
   const sheet = openModal(`<h2 id="modalTitle">${esc(title)}</h2><p class="muted small">${esc(sub)}</p><form class="form" id="reqForm" novalidate>
-    ${['property', 'site_visit', 'aftercare'].includes(kind) || projectId ? field('project_id', 'Project', `<select name="project_id"><option value="">Any project</option>${pj}</select>`) : ''}
+    ${kind !== 'interior' && (['property', 'site_visit', 'aftercare'].includes(kind) || projectId) ? field('project_id', 'Project', `<select name="project_id"><option value="">Any project</option>${pj}</select>`) : ''}
     ${['property', 'site_visit', 'home_loan'].includes(kind) ? field('configuration', 'Home size', `<select name="configuration">${opts(CONFIGS)}</select>`) : ''}
     ${kind === 'site_visit' ? `<div class="two">${field('visit_date', 'Preferred date', `<input type="date" name="visit_date" min="${today}" value="${today}" required>`)}${field('visit_slot', 'Time', '<select name="visit_slot"><option>Morning</option><option>Afternoon</option><option>Evening</option></select>')}</div>` : ''}
-    ${kind === 'interior' ? `<div class="two">${field('area', 'Flat size (sq ft)', '<input name="area" inputmode="numeric" placeholder="e.g. 1450">')}${field('budget', 'Style', '<select name="budget"><option>Essential</option><option selected>Signature</option><option>Luxe</option><option>Not sure yet</option></select>')}</div>` : ''}
+    ${kind === 'interior' ? interiorFields(projectId) : ''}
     ${kind === 'home_loan' ? field('budget', 'Loan needed', `<select name="budget">${opts(['Up to ₹50 L', '₹50 L – 1 Cr', '₹1 – 2 Cr', 'Above ₹2 Cr'])}</select>`) : ''}
-    ${field('message', 'Anything we should know? (optional)', `<textarea name="message" maxlength="600" placeholder="Preferred floor, facing, move-in date, questions…">${esc(note)}</textarea>`)}
-    <button class="btn gold big" type="submit">Send to my advisor</button></form>`);
+    ${field('message', kind === 'interior' ? 'Anything else? (optional)' : 'Anything we should know? (optional)', `<textarea name="message" maxlength="600" placeholder="${kind === 'interior' ? 'Colours you love, things to keep, family needs…' : 'Preferred floor, facing, move-in date, questions…'}">${esc(note)}</textarea>`)}
+    <button class="btn gold big" type="submit">${kind === 'interior' ? 'Request my free design call' : 'Send to my advisor'}</button></form>`);
+  if (kind === 'interior') {
+    sheet.classList.add('roomy');
+    const pSel = $('select[name=project_id]', sheet); const loc = $('input[name=location]', sheet);
+    const fill = () => { const p = S.projects.find((x) => x.id === Number(pSel.value)); if (p && (!loc.value || loc.dataset.auto)) { loc.value = p.location ? `${p.name}, ${p.location}` : p.name; loc.dataset.auto = '1'; } };
+    pSel.addEventListener('change', fill); loc.addEventListener('input', () => { delete loc.dataset.auto; }); fill();
+    $$('input[name=rooms]', sheet).forEach((c) => c.addEventListener('change', () => {
+      const all = $('input[name=rooms][value="Full home"]', sheet);
+      if (c === all && c.checked) $$('input[name=rooms]', sheet).forEach((o) => { if (o !== all) o.checked = false; });
+      else if (c !== all && c.checked) all.checked = false;
+    }));
+  }
   $('#reqForm', sheet).addEventListener('submit', async (e) => {
-    e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); const btn = $('button[type=submit]', e.target); btn.disabled = true;
+    e.preventDefault(); const fd = new FormData(e.target); const f = Object.fromEntries(fd); const btn = $('button[type=submit]', e.target); btn.disabled = true;
+    if (kind === 'interior') {
+      f.rooms = fd.getAll('rooms');
+      if (!String(f.location || '').trim()) { formError(e.target, 'Please tell us where the property is.'); btn.disabled = false; $('input[name=location]', e.target).focus(); return; }
+      if (!f.rooms.length) { formError(e.target, 'Pick at least one room (or “Full home”).'); btn.disabled = false; return; }
+    }
     try {
       await api('POST', '/c/api/requests', { ...f, kind, project_id: f.project_id || projectId || undefined });
       closeModal(); toast('Request sent ✅ Your advisor will contact you soon.'); await loadMe(); if (!$('#account').classList.contains('hidden')) renderAccount();

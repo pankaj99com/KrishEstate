@@ -445,3 +445,13 @@ table.units td { padding: .65rem .5rem; border-top: 1px solid var(--line); }
 @media (max-width: 1180px) and (min-width: 961px) { .links { gap: 1.1rem; } .links a { font-size: .9rem; } }@media (prefers-reduced-motion: reduce) { .pc { opacity: 1; transform: none; } }
 .ticks.dark { margin: .4rem 0 0; } .ticks.dark li { color: var(--ink); }
 @media (max-width: 560px) { #storyFilter { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: .3rem; } #storyFilter button { flex: none; } .st-track { align-items: start; } }
+.sheet.roomy { width: min(680px, 100%); }
+.form .q { display: grid; gap: .7rem; padding: 1rem 1.1rem; border-radius: 18px; background: #fff; border: 1px solid var(--line); }
+.form .q > b { font-family: var(--serif); font-size: 1.08rem; color: var(--em); }
+.pick { display: flex; flex-wrap: wrap; gap: .5rem; }
+.form .pick label { display: block; cursor: pointer; }
+.pick input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+.pick span { display: inline-block; padding: .5rem .9rem; border-radius: 999px; border: 1.5px solid #d9cfb9; background: var(--ivory); color: var(--ink); font-weight: 600; font-size: .9rem; transition: background .2s, border-color .2s, color .2s, transform .2s var(--e); }
+.pick label:hover span { border-color: var(--gold); }
+.pick input:checked + span { background: var(--em); border-color: var(--em); color: #fff; transform: scale(1.03); }
+.pick input:focus-visible + span { box-shadow: 0 0 0 4px rgba(201, 165, 74, .3); }

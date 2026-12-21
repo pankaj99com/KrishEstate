@@ -2092,9 +2092,20 @@ app.post('/c/api/requests', custAuth, wrap((req) => {
     if (Number.isNaN(d.getTime()) || d < new Date(Date.now() - 86400e3) || d > new Date(Date.now() + 120 * 86400e3)) throw bad('Choose a date within the next few months');
     when = `${d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' })}${b.visit_slot ? `, ${str(b.visit_slot, 20)}` : ''}`;
   }
-  const parts = [REQUEST_KINDS[b.kind], project && project.name, b.configuration && str(b.configuration, 30), when && `visit ${when}`, b.budget && `budget ${str(b.budget, 40)}`, b.area && `${str(b.area, 20)} sq ft`].filter(Boolean);
+  let interior = [];
+  if (b.kind === 'interior') {
+    const location = str(b.location, 120);
+    if (location.length < 2) throw bad('Please tell us where the property is');
+    const rooms = (Array.isArray(b.rooms) ? b.rooms : [b.rooms]).filter(Boolean).slice(0, 10).map((r) => str(r, 30));
+    interior = [`at ${location}`, project && `Krish home: ${project.name}`, b.home_type && str(b.home_type, 40), b.home_status && str(b.home_status, 60),
+      rooms.length && `rooms: ${rooms.join(', ')}`, b.style && `style: ${str(b.style, 40)}`, b.budget && `budget ${str(b.budget, 40)}`, b.timeline && `timing: ${str(b.timeline, 40)}`].filter(Boolean);
+  }
+  const parts = b.kind === 'interior' ? [REQUEST_KINDS[b.kind], ...interior]
+    : [REQUEST_KINDS[b.kind], project && project.name, b.configuration && str(b.configuration, 30), when && `visit ${when}`, b.budget && `budget ${str(b.budget, 40)}`, b.area && `${str(b.area, 20)} sq ft`].filter(Boolean);
   const details = `${parts.slice(1).join(' · ')}${b.message ? `${parts.length > 1 ? ' — ' : ''}${str(b.message, 600)}` : ''}`;
-  const lead = customerToLead(c, { project: project?.name || '', configuration: str(b.configuration, 30), budget: str(b.budget, 40),
+  // Interior answers (budget, home type) describe the décor job, so they are kept in the note rather than the lead's property fields.
+  const leadFields = b.kind === 'interior' ? {} : { project: project?.name || '', configuration: str(b.configuration, 30), budget: str(b.budget, 40) };
+  const lead = customerToLead(c, { ...leadFields,
     message: `🌐 ${parts.join(' · ')}${b.message ? ` — "${str(b.message, 600)}"` : ''}`, campaign: REQUEST_KINDS[b.kind] });
   if (b.kind === 'site_visit' && lead.status === 'open') {
     const visit = new Date(`${b.visit_date}T${b.visit_slot === 'Evening' ? '17' : b.visit_slot === 'Afternoon' ? '14' : '11'}:00:00+05:30`);
