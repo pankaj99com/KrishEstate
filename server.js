@@ -2228,9 +2228,19 @@ function publicBrochure(id) {
   return { p, b };
 }
 app.get('/c/projects/:id/brochure/cover', (req, res, next) => { try { sendBrochureCover(res, publicBrochure(req.params.id).b); } catch (e) { next(e); } });
+// Downloads need a website account (or a staff login); a shared link sends guests to the sign-in / sign-up popup.
 app.get('/c/projects/:id/brochure/download', asyncRoute(async (req, res) => {
   const { p, b } = publicBrochure(req.params.id);
-  try { db.prepare('UPDATE brochures SET downloads = downloads + 1 WHERE id = ?').run(b.id); } catch { /* counting must never block a download */ }
+  const c = currentCustomer(req);
+  if (!c && !currentStaff(req)) {
+    if (req.accepts(['html', 'json']) === 'html') return res.redirect(302, `/#/brochure/${p.id}`);
+    throw new HttpError(401, 'Please sign in or create a free account to download the brochure');
+  }
+  try {
+    db.prepare('UPDATE brochures SET downloads = downloads + 1 WHERE id = ?').run(b.id);
+    const lead = c?.lead_id && db.prepare("SELECT id FROM leads WHERE id = ? AND status = 'open'").get(c.lead_id);
+    if (lead) logActivity(lead.id, null, 'enquiry', `Downloaded the ${p.name} brochure from the website`);
+  } catch { /* tracking must never block a download */ }
   await sendBrochureFile(res, b, p.name);
 }));
 

@@ -107,7 +107,7 @@ function projectCard(p) {
     <div class="art${bro?.cover_url ? ' has-cover' : ''}"><div class="badges"><span class="chip ${p.available ? 'live' : ''}">${p.available ? `● ${p.available} available` : esc(p.status)}</span>
       <button class="heart${saved ? ' on' : ''}" type="button" data-save="${p.id}" aria-label="${saved ? 'Remove from saved' : 'Save this home'}">${saved ? '❤️' : '🤍'}</button></div>
       ${bro?.cover_url ? `<img class="cover" src="${esc(bro.cover_url)}" alt="${esc(p.name)} brochure cover" loading="lazy">` : ''}
-      ${bro ? `<a class="bro-dl" href="${esc(bro.download_url)}" download>📄 Brochure ⬇</a>` : ''}
+      ${bro ? `<a class="bro-dl" href="${esc(bro.download_url)}" data-brochure="${p.id}">📄 Brochure ⬇</a>` : ''}
       <svg viewBox="0 0 520 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true"></svg></div>
     <div class="body"><div><h3>${esc(p.name)}</h3><div class="loc">📍 ${esc(p.location || 'Bangalore')} · ${esc(p.status)}</div></div>
       <div class="price">${from && isFinite(from) ? `from ${inrShort(from)}` : 'Price on request'} ${p.basic_rate ? `<small>· ${inr(p.basic_rate)}/sq ft</small>` : ''}</div>
@@ -149,9 +149,9 @@ function openProject(id) {
   const poss = p.possession ? new Date(`${p.possession}-01T00:00:00`).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' }) : '';
   const bro = p.brochure;
   const broSize = bro ? (bro.size >= 1048576 ? `${(bro.size / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bro.size / 1024))} KB`) : '';
-  const broHtml = bro ? `<div class="pd-bro">${bro.cover_url ? `<a class="pd-bro-cover" href="${esc(bro.download_url)}" download title="Download the brochure"><img src="${esc(bro.cover_url)}" alt="${esc(p.name)} brochure – first page"></a>` : ''}
-      <div><h3>Project brochure</h3><p class="small muted">Floor plans, specifications and everything about ${esc(p.name)} in one document.<br>${esc(bro.ext.toUpperCase())} · ${broSize}</p>
-        <a class="btn gold" href="${esc(bro.download_url)}" download>⬇ Download brochure</a></div></div>` : '';
+  const broHtml = bro ? `<div class="pd-bro">${bro.cover_url ? `<a class="pd-bro-cover" href="${esc(bro.download_url)}" data-brochure="${p.id}" title="Download the brochure"><img src="${esc(bro.cover_url)}" alt="${esc(p.name)} brochure – first page"></a>` : ''}
+      <div><h3>Project brochure</h3><p class="small muted">Floor plans, specifications and everything about ${esc(p.name)} in one document.<br>${esc(bro.ext.toUpperCase())} · ${broSize}${S.me || S.staff ? '' : ' · free account needed to download'}</p>
+        <a class="btn gold" href="${esc(bro.download_url)}" data-brochure="${p.id}">⬇ Download brochure</a></div></div>` : '';
   const sheet = openModal(`<div class="pd-art"><svg viewBox="0 0 860 260" preserveAspectRatio="xMidYMax slice" aria-hidden="true"></svg><div class="ttl"><span class="chip ${p.available ? 'live' : ''}">${p.available ? `● ${p.available} homes available` : esc(p.status)}</span><h2 id="modalTitle">${esc(p.name)}</h2><div>📍 ${esc(p.location)}</div></div></div>
     <div class="pd-body">${p.description ? `<p class="muted">${esc(p.description)}</p>` : ''}
       <div class="facts"><div><span>Status</span><b>${esc(p.status)}</b></div>${poss ? `<div><span>Possession</span><b>${esc(poss)}</b></div>` : ''}${p.basic_rate ? `<div><span>Rate</span><b>${inr(p.basic_rate)}/sq ft</b></div>` : ''}<div><span>Homes</span><b>${p.units || '—'}</b></div>${p.rera ? `<div><span>RERA</span><b class="small">${esc(p.rera)}</b></div>` : ''}</div>
@@ -191,7 +191,8 @@ function formError(form, msg) { let e = $('.err', form); if (!e) { e = document.
 // ---------------- auth ----------------
 function openAuth(tab = 'signup', reason = '') {
   const pk = S.pending?.kind || S.pending?.draft?.kind;
-  const lookingDefault = { interior: 'interior', plot: 'plot', property: 'flat', site_visit: 'flat', home_loan: 'loan', management: 'rent' }[pk] || '';
+  const broProject = S.pending?.brochure ? S.projects.find((x) => x.id === S.pending.brochure)?.name || '' : '';
+  const lookingDefault = { interior: 'interior', plot: 'plot', property: 'flat', site_visit: 'flat', home_loan: 'loan', management: 'rent' }[pk] || (broProject ? 'flat' : '');
   const sheet = openModal(`<h2 id="modalTitle">${tab === 'signup' ? 'Create your free account' : 'Welcome back'}</h2>
     <p class="muted small">${esc(reason || 'Save homes, book site visits, plan interiors and track every step with your personal advisor.')}</p>
     <div class="tabs" role="tablist"><button type="button" class="${tab === 'signup' ? 'on' : ''}" data-tab="signup">Create account</button><button type="button" class="${tab === 'signin' ? 'on' : ''}" data-tab="signin">Sign in</button></div>
@@ -204,7 +205,7 @@ function openAuth(tab = 'signup', reason = '') {
       <div class="lf" data-for="plot"><div class="two">${field('plot_size', 'Plot size', `<select name="plot_size">${opts(PLOT_SIZES)}</select>`)}${field('budget', 'Budget', `<select name="budget">${opts(PLOT_BUDGETS)}</select>`)}</div>
         ${field('location', 'Preferred area', '<input name="location" maxlength="120" placeholder="e.g. Devanahalli, Hoskote, Kanakapura Road">')}</div>
       <div class="two lf" data-for="interior">${field('location', 'Where is the home?', '<input name="location" maxlength="120" placeholder="e.g. HSR Layout, Bangalore">')}${field('budget', 'Rough budget', `<select name="budget">${opts(INTERIOR_BUDGETS)}</select>`)}</div>
-      <div class="lf" data-for="flat villa">${field('project', 'Preferred project', `<select name="project">${opts(S.projects.map((p) => p.name), '', 'Any')}</select>`)}</div>
+      <div class="lf" data-for="flat villa">${field('project', 'Preferred project', `<select name="project">${opts(S.projects.map((p) => p.name), broProject, 'Any')}</select>`)}</div>
       ${field('city', 'You live in', '<input name="city" placeholder="e.g. Bangalore, Dubai">')}
       ${field('password', 'Create a password', '<input name="password" type="password" autocomplete="new-password" minlength="8" required placeholder="At least 8 characters">')}
       <label class="check"><input type="checkbox" name="consent" required> I agree to be contacted by Krish Real Estate by phone, WhatsApp or email about my enquiry.</label>
@@ -230,7 +231,8 @@ function openAuth(tab = 'signup', reason = '') {
       await loadMe(); closeModal();
       toast(tab === 'signup' ? `Welcome, ${S.me.customer.first_name}! Your advisor will call you shortly. 🎉` : `Welcome back, ${S.me.customer.first_name}!`);
       const next = S.pending; S.pending = null;
-      if (next?.draft) {
+      if (next?.brochure) downloadBrochure(next.brochure);
+      else if (next?.draft) {
         try { await api('POST', '/c/api/requests', next.draft); toast(`Welcome back, ${S.me.customer.first_name}! Your request has been sent ✅`); } catch (err2) { toast(err2.message, true); }
         await loadMe();
       } else if (next) need(next.kind, next.project, next.note); else location.hash = '#/account';
@@ -379,8 +381,26 @@ async function logout() {
   S.me = null; S.staff = null; await loadMe(); location.hash = '#/'; toast('Signed out. See you soon!');
 }
 
+// ---------------- brochure downloads (account required) ----------------
+function downloadBrochure(id) {
+  const p = S.projects.find((x) => x.id === Number(id));
+  if (!p?.brochure) { toast('This brochure is not available right now.', true); return; }
+  if (!S.me && !S.staff) {
+    S.pending = { brochure: p.id };
+    closeModal();
+    openAuth('signup', `Create your free account (or sign in) to download the ${p.name} brochure. It takes less than a minute.`);
+    return;
+  }
+  const a = document.createElement('a');
+  a.href = p.brochure.download_url; a.download = '';
+  document.body.appendChild(a); a.click(); a.remove();
+  toast('Your brochure download has started 📄');
+}
+
 // ---------------- routing & events ----------------
 function route() {
+  const bro = /^#\/brochure\/(\d+)$/.exec(location.hash);
+  if (bro) { history.replaceState(null, '', '#/'); downloadBrochure(bro[1]); }
   const acc = location.hash === '#/account';
   if (acc && !S.me) { location.hash = '#/'; openAuth('signin', 'Sign in to see your home journey.'); return; }
   $('#landing').classList.toggle('hidden', acc);
@@ -390,9 +410,10 @@ function route() {
 }
 addEventListener('hashchange', route);
 document.addEventListener('click', (e) => {
-  const t = e.target.closest('[data-scroll],[data-need],[data-need-guest],[data-auth],[data-open],[data-save],[data-cfg]');
+  const t = e.target.closest('[data-scroll],[data-need],[data-need-guest],[data-auth],[data-open],[data-save],[data-cfg],[data-brochure]');
   if (!t) return;
   if (t.dataset.save) { e.preventDefault(); e.stopPropagation(); toggleSave(t.dataset.save); return; }
+  if (t.dataset.brochure) { e.preventDefault(); e.stopPropagation(); downloadBrochure(t.dataset.brochure); return; }
   e.preventDefault();
   if (t.dataset.scroll !== undefined) {
     const id = t.getAttribute('href');

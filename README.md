@@ -91,8 +91,10 @@ linked, a second confirmation is required — the project and its flats are remo
 PDF, Word (.docx/.doc), PowerPoint (.pptx/.ppt), OpenDocument (.odt), RTF, text or an image, up to 20 MB. The first page is
 turned into a cover picture in the admin's browser (PDF via the bundled pdf.js in `public/vendor/pdfjs`, Office/ODT files by
 reading their XML; old binary .doc/.ppt get a branded cover) and an optional custom cover image can replace it. The website
-shows the cover on the project card and in the project details with a **Download brochure** button; downloads are counted on
-the project page. Files are stored in the database in 512 KB chunks (uploads/downloads are chunked/streamed so they stay
+shows the cover on the project card and in the project details with a **Download brochure** button. Downloading needs a
+website account: guests get the sign-up / sign-in popup (pre-filled with that project) and the download starts once they are
+signed in; shared download links also lead to that popup. Staff logins can always download. Each customer download is logged
+on the customer's lead ("Downloaded the … brochure") and counted on the project page. Files are stored in the database in 512 KB chunks (uploads/downloads are chunked/streamed so they stay
 within Vercel's request/response limits). Archived projects' brochures are not downloadable from the website.
 
 ## Look & feel
