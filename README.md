@@ -87,6 +87,14 @@ Each project has its own page with an inventory ring (units sold / left), booked
 can be filtered by project. Admin can archive a project (hidden, history kept) or delete it permanently; if customers are
 linked, a second confirmation is required — the project and its flats are removed while the leads and their history are kept.
 
+**Brochures:** while adding or editing a project (or from the project page → 📄 Brochure) the admin can upload a brochure —
+PDF, Word (.docx/.doc), PowerPoint (.pptx/.ppt), OpenDocument (.odt), RTF, text or an image, up to 20 MB. The first page is
+turned into a cover picture in the admin's browser (PDF via the bundled pdf.js in `public/vendor/pdfjs`, Office/ODT files by
+reading their XML; old binary .doc/.ppt get a branded cover) and an optional custom cover image can replace it. The website
+shows the cover on the project card and in the project details with a **Download brochure** button; downloads are counted on
+the project page. Files are stored in the database in 512 KB chunks (uploads/downloads are chunked/streamed so they stay
+within Vercel's request/response limits). Archived projects' brochures are not downloadable from the website.
+
 ## Look & feel
 
 Modern animated design: glass cards, animated gradient header, count-up numbers, animated charts and progress rings,

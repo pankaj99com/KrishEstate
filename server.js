@@ -174,6 +174,10 @@ app.use((req, res, next) => {
   res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data:; media-src 'self' https:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'");
   next();
 });
+// Brochure uploads arrive in ~512 KB pieces (base64 in JSON), so only those routes get a bigger body limit.
+const BROCHURE_UPLOAD_PATH = /^\/api\/(brochures\/\d+\/(chunk|finish)|projects\/\d+\/brochure(\/cover)?)$/;
+const brochureJson = express.json({ limit: '2mb' });
+app.use((req, res, next) => (BROCHURE_UPLOAD_PATH.test(req.path) ? brochureJson(req, res, next) : next()));
 // Raw body is kept so payment-gateway / Facebook webhook signatures can be verified.
 app.use(express.json({ limit: '200kb', verify: (req, _res, buf) => { req.rawBody = buf; } }));
 app.use(['/hooks', '/p', '/pay'], express.urlencoded({ extended: false, limit: '100kb', verify: (req, _res, buf) => { req.rawBody = buf; } }));
@@ -735,7 +739,11 @@ function assertUniqueLogo(p, exceptId) {
   if (clash) throw bad(`That colour + symbol is already used by "${clash.name}". Pick another so each project logo is unique.`);
 }
 
-app.get('/api/projects', wrap((req) => ({ projects: listProjects(req.user.role !== 'admin'), statuses: PROJECT_STATUSES, motifs: LOGO_MOTIFS, colors: LOGO_COLORS })));
+app.get('/api/projects', wrap((req) => {
+  const brochures = brochureMap('/api/projects');
+  const projects = listProjects(req.user.role !== 'admin').map((p) => ({ ...p, brochure: brochures.get(p.id) || null }));
+  return { projects, statuses: PROJECT_STATUSES, motifs: LOGO_MOTIFS, colors: LOGO_COLORS, brochure: { types: Object.keys(BROCHURE_TYPES), max: BROCHURE_MAX } };
+}));
 
 app.post('/api/projects', adminOnly, wrap((req) => {
   const p = parseProjectBody(req.body || {});
@@ -781,11 +789,157 @@ app.delete('/api/projects/:id', adminOnly, wrap((req) => {
     db.prepare('UPDATE customer_requests SET project_id = NULL WHERE project_id = ?').run(existing.id);
     db.prepare('DELETE FROM units WHERE project_id = ?').run(existing.id);
     db.prepare('DELETE FROM projects WHERE id = ?').run(existing.id);
+    dropBrochures('project_id = ?', existing.id);
     // Leads keep the project name as text, so their history still shows which project they were about.
     for (const x of linked) logActivity(x.lead_id, req.user.id, 'note', `Project ${existing.name} was deleted by the admin; flat ${x.tower}-${x.unit_no} (${x.status === 'hold' ? 'on hold' : 'booked'}) was removed with it.`);
   });
   audit(req.user.id, 'project_deleted', `${existing.name}${used ? ` (${used} linked lead(s) kept)` : ''}`);
   return { ok: true, message: used ? `${existing.name} deleted. ${used} linked lead(s) were kept with their history.` : `${existing.name} deleted.` };
+}));
+
+// ----- Project brochures -----
+// Upload: start (name, size) -> chunks (base64, in order) -> finish (cover image of page 1, made in the admin's browser).
+const BROCHURE_TYPES = {
+  pdf: 'application/pdf', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  odt: 'application/vnd.oasis.opendocument.text', rtf: 'application/rtf', txt: 'text/plain; charset=utf-8',
+  ppt: 'application/vnd.ms-powerpoint', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp',
+};
+const BROCHURE_MAX = 20 * 1024 * 1024;
+const BROCHURE_CHUNK = 512 * 1024;
+const COVER_MAX = 900 * 1024;
+const COVER_MAGIC = { 'image/jpeg': [0xff, 0xd8, 0xff], 'image/png': [0x89, 0x50, 0x4e, 0x47], 'image/webp': [0x52, 0x49, 0x46, 0x46] };
+const brochureExt = (name) => (String(name).toLowerCase().match(/\.([a-z0-9]{2,5})$/) || [])[1] || '';
+function dropBrochures(where, ...params) {
+  const ids = db.prepare(`SELECT id FROM brochures WHERE ${where}`).all(...params).map((r) => r.id);
+  for (const id of ids) {
+    db.prepare('DELETE FROM brochure_chunks WHERE brochure_id = ?').run(id);
+    db.prepare('DELETE FROM brochures WHERE id = ?').run(id);
+  }
+  return ids.length;
+}
+function parseCover(v) {
+  if (v === null || v === undefined || v === '') return null;
+  const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(v));
+  if (!m) throw bad('Cover must be a JPEG, PNG or WebP image');
+  const buf = Buffer.from(m[2], 'base64');
+  if (!buf.length || buf.length > COVER_MAX) throw bad('Cover image is too large (max 900 KB)');
+  if (!COVER_MAGIC[m[1]].every((b, i) => buf[i] === b)) throw bad('Cover image is not a valid picture');
+  return { mime: m[1], data: m[2] };
+}
+const readyBrochure = (projectId) => db.prepare("SELECT id, project_id, name, ext, size, chunks, cover_mime, downloads, created_at FROM brochures WHERE project_id = ? AND status = 'ready' ORDER BY id DESC LIMIT 1").get(projectId);
+function brochureInfo(b, base) {
+  if (!b) return null;
+  return { id: b.id, name: b.name, ext: b.ext, size: b.size, downloads: b.downloads, uploaded_at: b.created_at,
+    cover_url: b.cover_mime ? `${base}/${b.project_id}/brochure/cover?v=${b.id}` : null, download_url: `${base}/${b.project_id}/brochure/download?v=${b.id}` };
+}
+function brochureMap(base) {
+  const rows = db.prepare("SELECT b.id, b.project_id, b.name, b.ext, b.size, b.chunks, b.cover_mime, b.downloads, b.created_at FROM brochures b WHERE b.status = 'ready' AND b.id = (SELECT MAX(id) FROM brochures x WHERE x.project_id = b.project_id AND x.status = 'ready')").all();
+  return new Map(rows.map((b) => [b.project_id, brochureInfo(b, base)]));
+}
+function sendBrochureCover(res, b) {
+  const row = b && db.prepare('SELECT cover, cover_mime FROM brochures WHERE id = ?').get(b.id);
+  if (!row?.cover) throw new HttpError(404, 'No brochure cover');
+  res.setHeader('Content-Type', row.cover_mime);
+  res.setHeader('Cache-Control', 'public, max-age=86400');
+  res.end(Buffer.from(row.cover, 'base64'));
+}
+// Streams the file chunk by chunk, so large brochures stay under hosting response limits and memory stays low.
+async function sendBrochureFile(res, b, projectName) {
+  const base = `${projectName} - Brochure`.replace(/[^\w .()-]+/g, '').trim() || 'Brochure';
+  const file = `${base}.${b.ext}`;
+  res.setHeader('Content-Type', BROCHURE_TYPES[b.ext] || 'application/octet-stream');
+  res.setHeader('Content-Length', String(b.size));
+  res.setHeader('Content-Disposition', `attachment; filename="${file}"; filename*=UTF-8''${encodeURIComponent(file)}`);
+  res.setHeader('Cache-Control', 'private, max-age=300');
+  const get = db.prepare('SELECT data FROM brochure_chunks WHERE brochure_id = ? AND seq = ?');
+  for (let seq = 0; seq < b.chunks; seq++) {
+    let row = get.get(b.id, seq);
+    if (!row) { db.sync(true); row = get.get(b.id, seq); }
+    if (!row) { res.destroy(new Error(`Brochure ${b.id} is missing chunk ${seq}`)); return; }
+    if (!res.write(Buffer.from(row.data, 'base64'))) await new Promise((r) => res.once('drain', r));
+  }
+  res.end();
+}
+const asyncRoute = (fn) => (req, res, next) => { Promise.resolve().then(() => fn(req, res)).catch(next); };
+
+app.post('/api/projects/:id/brochure', adminOnly, wrap((req) => {
+  const p = getProjectOr404(req.params.id);
+  const b = req.body || {};
+  const name = str(b.name, 150);
+  const ext = brochureExt(name);
+  const size = Number(b.size);
+  if (!BROCHURE_TYPES[ext]) throw bad(`Unsupported file type. Use one of: ${[...new Set(Object.keys(BROCHURE_TYPES))].join(', ')}`);
+  if (!Number.isInteger(size) || size < 1) throw bad('The file is empty');
+  if (size > BROCHURE_MAX) throw bad('Brochure is too large (max 20 MB). Compress the PDF and try again.');
+  // Abandoned uploads (closed tab, lost network) are cleaned up when a new one starts.
+  dropBrochures("status = 'pending' AND (project_id = ? OR created_at < datetime('now', '-1 day'))", p.id);
+  const info = db.prepare('INSERT INTO brochures (project_id, name, ext, size, chunks, uploaded_by) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(p.id, name, ext, size, Math.ceil(size / BROCHURE_CHUNK), req.user.id);
+  return { upload_id: Number(info.lastInsertRowid), chunk_size: BROCHURE_CHUNK, chunks: Math.ceil(size / BROCHURE_CHUNK) };
+}));
+
+function pendingBrochure(id) {
+  const find = () => db.prepare("SELECT * FROM brochures WHERE id = ? AND status = 'pending'").get(Number(id));
+  // Upload pieces may reach different server instances (Vercel + Turso replicas), so fetch fresh data before giving up.
+  let b = find();
+  if (!b) { db.sync(true); b = find(); }
+  if (!b) throw new HttpError(404, 'Upload not found or already finished. Please start the upload again.');
+  return b;
+}
+app.post('/api/brochures/:bid/chunk', adminOnly, wrap((req) => {
+  const b = pendingBrochure(req.params.bid);
+  const seq = Number(req.body?.seq);
+  if (!Number.isInteger(seq) || seq < 0 || seq >= b.chunks) throw bad('Invalid chunk number');
+  const data = String(req.body?.data || '');
+  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(data)) throw bad('Invalid file data');
+  const len = Buffer.byteLength(data, 'base64');
+  const expected = seq === b.chunks - 1 ? b.size - BROCHURE_CHUNK * (b.chunks - 1) : BROCHURE_CHUNK;
+  if (len !== expected) throw bad('File piece has the wrong size. Please try the upload again.');
+  db.prepare('INSERT OR REPLACE INTO brochure_chunks (brochure_id, seq, len, data) VALUES (?, ?, ?, ?)').run(b.id, seq, len, data);
+  return { ok: true };
+}));
+
+app.post('/api/brochures/:bid/finish', adminOnly, wrap((req) => {
+  const b = pendingBrochure(req.params.bid);
+  const count = () => db.prepare('SELECT COUNT(*) AS c, COALESCE(SUM(len), 0) AS total FROM brochure_chunks WHERE brochure_id = ?').get(b.id);
+  let got = count();
+  if (got.c !== b.chunks || got.total !== b.size) { db.sync(true); got = count(); }
+  if (got.c !== b.chunks || got.total !== b.size) throw bad('Upload is incomplete. Please try again.');
+  const cover = parseCover(req.body?.cover);
+  const p = getProjectOr404(b.project_id);
+  transaction(() => {
+    dropBrochures("project_id = ? AND id != ?", b.project_id, b.id);
+    db.prepare("UPDATE brochures SET status = 'ready', cover = ?, cover_mime = ? WHERE id = ?").run(cover?.data ?? null, cover?.mime ?? '', b.id);
+  });
+  audit(req.user.id, 'brochure_uploaded', `${p.name}: ${b.name} (${Math.round(b.size / 1024)} KB)`);
+  return { ok: true, brochure: brochureInfo(readyBrochure(b.project_id), '/api/projects') };
+}));
+
+app.put('/api/projects/:id/brochure/cover', adminOnly, wrap((req) => {
+  const p = getProjectOr404(req.params.id);
+  const b = readyBrochure(p.id);
+  if (!b) throw bad('Upload a brochure first');
+  const cover = parseCover(req.body?.cover);
+  if (!cover) throw bad('Choose a cover image');
+  db.prepare('UPDATE brochures SET cover = ?, cover_mime = ? WHERE id = ?').run(cover.data, cover.mime, b.id);
+  audit(req.user.id, 'brochure_cover_changed', p.name);
+  return { ok: true, brochure: brochureInfo(readyBrochure(p.id), '/api/projects') };
+}));
+
+app.delete('/api/projects/:id/brochure', adminOnly, wrap((req) => {
+  const p = getProjectOr404(req.params.id);
+  if (!dropBrochures('project_id = ?', p.id)) throw new HttpError(404, 'This project has no brochure');
+  audit(req.user.id, 'brochure_deleted', p.name);
+  return { ok: true };
+}));
+
+app.get('/api/projects/:id/brochure/cover', (req, res, next) => { try { sendBrochureCover(res, readyBrochure(getProjectOr404(req.params.id).id)); } catch (e) { next(e); } });
+app.get('/api/projects/:id/brochure/download', asyncRoute(async (req, res) => {
+  const p = getProjectOr404(req.params.id);
+  const b = readyBrochure(p.id);
+  if (!b) throw new HttpError(404, 'This project has no brochure');
+  await sendBrochureFile(res, b, p.name);
 }));
 
 // ----- Flats inventory -----
@@ -2050,6 +2204,7 @@ function publicCustomer(c) {
 app.get('/c/api/projects', wrap((_req, res) => {
   releaseExpiredHolds();
   res.setHeader('Cache-Control', 'public, max-age=60');
+  const brochures = brochureMap('/c/projects');
   return db.prepare(`SELECT ${projectColumns} FROM projects WHERE active = 1 ORDER BY name`).all().map((p) => {
     const cfg = db.prepare(`SELECT configuration, COUNT(*) AS total, SUM(status = 'available') AS available, MIN(area_sqft) AS min_area, MAX(area_sqft) AS max_area,
         MIN(area_sqft * COALESCE(rate_override, ?)) AS min_price, MAX(area_sqft * COALESCE(rate_override, ?)) AS max_price, GROUP_CONCAT(DISTINCT facing) AS facings
@@ -2058,10 +2213,25 @@ app.get('/c/api/projects', wrap((_req, res) => {
       id: p.id, name: p.name, location: p.location, address: p.address, rera: p.rera, status: p.status, possession: p.possession,
       price_from: p.price_from, price_to: p.price_to, basic_rate: p.basic_rate, configurations: p.configurations, amenities: p.amenities, description: p.description,
       logo_color: p.logo_color, logo_motif: p.logo_motif,
+      brochure: brochures.has(p.id) ? (({ downloads, ...b }) => b)(brochures.get(p.id)) : null,
       units: cfg.reduce((t, r) => t + r.total, 0), available: cfg.reduce((t, r) => t + (r.available || 0), 0),
       by_config: cfg.map((r) => ({ ...r, available: r.available || 0, min_price: p.basic_rate ? r.min_price : null, max_price: p.basic_rate ? r.max_price : null })),
     };
   });
+}));
+
+// Public brochure cover & download (active projects only). Downloads are counted for the admin.
+function publicBrochure(id) {
+  const p = db.prepare('SELECT id, name FROM projects WHERE id = ? AND active = 1').get(Number(id));
+  const b = p && readyBrochure(p.id);
+  if (!b) throw new HttpError(404, 'Brochure not found');
+  return { p, b };
+}
+app.get('/c/projects/:id/brochure/cover', (req, res, next) => { try { sendBrochureCover(res, publicBrochure(req.params.id).b); } catch (e) { next(e); } });
+app.get('/c/projects/:id/brochure/download', asyncRoute(async (req, res) => {
+  const { p, b } = publicBrochure(req.params.id);
+  try { db.prepare('UPDATE brochures SET downloads = downloads + 1 WHERE id = ?').run(b.id); } catch { /* counting must never block a download */ }
+  await sendBrochureFile(res, b, p.name);
 }));
 
 app.get('/c/api/testimonials', wrap((_req, res) => {
@@ -2217,6 +2387,7 @@ app.get('*', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'index.h
 app.use((err, _req, res, _next) => {
   if (err instanceof HttpError) return res.status(err.status).json({ error: err.message, ...(err.extra || {}) });
   if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid JSON' });
+  if (err.type === 'entity.too.large') return res.status(413).json({ error: 'Request is too large' });
   console.error(err);
   res.status(500).json({ error: 'Something went wrong' });
 });

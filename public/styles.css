@@ -620,3 +620,14 @@ pre.code { background: #0f172a; color: #e2e8f0; border-radius: 12px; padding: .8
 .dial-btn { width: 100%; font-size: 1.05rem; min-height: 50px; margin-bottom: .3rem; }
 
 .auth-card .back-site { text-align: center; margin: 1.1rem 0 0; }
+
+/* Project brochures */
+.bro-pick { display: flex; gap: 1rem; align-items: flex-start; flex-wrap: wrap; }
+.bro-side { flex: 1; min-width: 220px; display: grid; gap: .5rem; }
+.bro-thumb { width: 120px; aspect-ratio: 1 / 1.414; border-radius: 10px; border: 1px solid var(--line); background: var(--card-solid); display: grid; place-items: center; overflow: hidden; font-size: 2.2rem; flex-shrink: 0; box-shadow: var(--shadow); }
+.bro-thumb img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
+.bro-cover-lbl { font-weight: 600; }
+.bro-cover-lbl input { display: block; margin-top: .3rem; }
+.bro-progress { height: 8px; border-radius: 999px; background: var(--line); overflow: hidden; }
+.bro-progress i { display: block; height: 100%; width: 0; background: var(--grad, var(--accent)); transition: width .25s; }
+.bro-row { display: flex; gap: 1rem; align-items: center; }

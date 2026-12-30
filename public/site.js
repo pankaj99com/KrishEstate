@@ -102,9 +102,12 @@ function projectCard(p) {
   const saved = S.saved.has(p.id);
   const cfgs = p.by_config.length ? p.by_config.map((c) => `<span class="${c.available ? '' : 'none'}">${esc(c.configuration)} · ${c.available} free</span>`).join('') : `<span>${esc(p.configurations || 'Details on request')}</span>`;
   const from = p.by_config.length && p.basic_rate ? Math.min(...p.by_config.map((c) => c.min_price || Infinity)) : p.price_from;
+  const bro = p.brochure;
   return `<article class="pcard reveal" data-id="${p.id}" data-c1="${c1}" data-c2="${c2}">
-    <div class="art"><div class="badges"><span class="chip ${p.available ? 'live' : ''}">${p.available ? `● ${p.available} available` : esc(p.status)}</span>
+    <div class="art${bro?.cover_url ? ' has-cover' : ''}"><div class="badges"><span class="chip ${p.available ? 'live' : ''}">${p.available ? `● ${p.available} available` : esc(p.status)}</span>
       <button class="heart${saved ? ' on' : ''}" type="button" data-save="${p.id}" aria-label="${saved ? 'Remove from saved' : 'Save this home'}">${saved ? '❤️' : '🤍'}</button></div>
+      ${bro?.cover_url ? `<img class="cover" src="${esc(bro.cover_url)}" alt="${esc(p.name)} brochure cover" loading="lazy">` : ''}
+      ${bro ? `<a class="bro-dl" href="${esc(bro.download_url)}" download>📄 Brochure ⬇</a>` : ''}
       <svg viewBox="0 0 520 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true"></svg></div>
     <div class="body"><div><h3>${esc(p.name)}</h3><div class="loc">📍 ${esc(p.location || 'Bangalore')} · ${esc(p.status)}</div></div>
       <div class="price">${from && isFinite(from) ? `from ${inrShort(from)}` : 'Price on request'} ${p.basic_rate ? `<small>· ${inr(p.basic_rate)}/sq ft</small>` : ''}</div>
@@ -144,10 +147,16 @@ function openProject(id) {
   const rows = p.by_config.map((c) => `<tr><td><b>${esc(c.configuration)}</b></td><td>${c.min_area === c.max_area ? c.min_area : `${c.min_area}–${c.max_area}`} sq ft</td>
     <td>${c.min_price ? `${inrShort(c.min_price)}${c.max_price !== c.min_price ? ` – ${inrShort(c.max_price)}` : ''}` : 'On request'}</td><td>${c.available ? `<span class="chip live">${c.available} free</span>` : '<span class="chip">Sold out</span>'}</td></tr>`).join('');
   const poss = p.possession ? new Date(`${p.possession}-01T00:00:00`).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' }) : '';
+  const bro = p.brochure;
+  const broSize = bro ? (bro.size >= 1048576 ? `${(bro.size / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bro.size / 1024))} KB`) : '';
+  const broHtml = bro ? `<div class="pd-bro">${bro.cover_url ? `<a class="pd-bro-cover" href="${esc(bro.download_url)}" download title="Download the brochure"><img src="${esc(bro.cover_url)}" alt="${esc(p.name)} brochure – first page"></a>` : ''}
+      <div><h3>Project brochure</h3><p class="small muted">Floor plans, specifications and everything about ${esc(p.name)} in one document.<br>${esc(bro.ext.toUpperCase())} · ${broSize}</p>
+        <a class="btn gold" href="${esc(bro.download_url)}" download>⬇ Download brochure</a></div></div>` : '';
   const sheet = openModal(`<div class="pd-art"><svg viewBox="0 0 860 260" preserveAspectRatio="xMidYMax slice" aria-hidden="true"></svg><div class="ttl"><span class="chip ${p.available ? 'live' : ''}">${p.available ? `● ${p.available} homes available` : esc(p.status)}</span><h2 id="modalTitle">${esc(p.name)}</h2><div>📍 ${esc(p.location)}</div></div></div>
     <div class="pd-body">${p.description ? `<p class="muted">${esc(p.description)}</p>` : ''}
       <div class="facts"><div><span>Status</span><b>${esc(p.status)}</b></div>${poss ? `<div><span>Possession</span><b>${esc(poss)}</b></div>` : ''}${p.basic_rate ? `<div><span>Rate</span><b>${inr(p.basic_rate)}/sq ft</b></div>` : ''}<div><span>Homes</span><b>${p.units || '—'}</b></div>${p.rera ? `<div><span>RERA</span><b class="small">${esc(p.rera)}</b></div>` : ''}</div>
       ${rows ? `<div><h3>Choose your home</h3><table class="units"><thead><tr><th>Type</th><th>Size</th><th>Price*</th><th>Availability</th></tr></thead><tbody>${rows}</tbody></table><p class="small muted">*Indicative list price = size × rate per sq ft. Your advisor shares the exact cost sheet.</p></div>` : ''}
+      ${broHtml}
       ${p.amenities ? `<div><h3>Amenities</h3><div class="amen">${p.amenities.split(',').map((a) => `<span>${esc(a.trim())}</span>`).join('')}</div></div>` : ''}
       <div class="pd-actions"><button class="btn gold" type="button" data-need="site_visit" data-project="${p.id}">Book a site visit</button><button class="btn dark" type="button" data-need="property" data-project="${p.id}">I’m interested</button>
         <button class="btn soft" type="button" data-save="${p.id}">${S.saved.has(p.id) ? '❤️ Saved' : '🤍 Save'}</button></div></div>`, { wide: true });

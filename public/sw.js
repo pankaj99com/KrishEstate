@@ -1,6 +1,6 @@
 // Caches the app shell so it opens fast on phones; API calls always go to the network.
-const CACHE = 'krish-crm-v12';
-const SHELL = ['/staff/', '/styles.css', '/app.js', '/icon.svg', '/manifest.webmanifest'];
+const CACHE = 'krish-crm-v13';
+const SHELL = ['/staff/', '/styles.css', '/app.js', '/brochure.js', '/icon.svg', '/manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

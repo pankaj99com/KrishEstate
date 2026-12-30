@@ -25,8 +25,8 @@ function wrapLibsql(raw) {
         run: (...p) => { const r = s.run(norm(p)); return { changes: r.changes, lastInsertRowid: r.lastInsertRowid }; },
       };
     },
-    // Pull changes made by other server instances (at most every 300 ms).
-    sync() { if (TURSO_URL && Date.now() - lastSync > 300) { raw.sync(); lastSync = Date.now(); } },
+    // Pull changes made by other server instances (at most every 300 ms unless forced).
+    sync(force = false) { if (TURSO_URL && (force || Date.now() - lastSync > 300)) { raw.sync(); lastSync = Date.now(); } },
   };
 }
 
@@ -282,6 +282,31 @@ CREATE TABLE IF NOT EXISTS testimonials (
 );
 
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+
+-- Project brochures. Files are kept in the database (Vercel has no persistent disk), split into chunks
+-- because hosting platforms cap the size of a single request.
+CREATE TABLE IF NOT EXISTS brochures (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  project_id INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  ext TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  chunks INTEGER NOT NULL,
+  cover TEXT,
+  cover_mime TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','ready')),
+  uploaded_by INTEGER REFERENCES users(id),
+  downloads INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS ix_brochures_project ON brochures(project_id, status);
+CREATE TABLE IF NOT EXISTS brochure_chunks (
+  brochure_id INTEGER NOT NULL,
+  seq INTEGER NOT NULL,
+  len INTEGER NOT NULL,
+  data TEXT NOT NULL,
+  PRIMARY KEY (brochure_id, seq)
+);
 `);
 
 // Columns added after the first release.

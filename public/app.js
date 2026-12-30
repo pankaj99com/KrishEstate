@@ -1076,15 +1076,27 @@ function projectForm(p = {}) {
     ${field('basic_rate', 'Basic rate (₹ per sq ft)', { type: 'number', value: p.basic_rate ?? '', hint: 'Flat list price = area (sq ft) × this rate. e.g. 7200', attrs: 'min="0" inputmode="numeric"' })}
     ${field('amenities', 'Amenities', { type: 'textarea', value: p.amenities, full: true })}
     ${field('description', 'Description', { type: 'textarea', value: p.description, full: true })}
+    ${brochurePickerHtml(p)}
     ${logoPicker(p)}</div>`;
 }
 function openProjectModal(p, after) {
+  let picker;
+  let created = null;
   openModal({
     title: p ? `Edit ${p.name}` : 'Add project', submitLabel: p ? 'Save' : 'Create project',
     body: projectForm(p || {}),
-    onOpen: (form) => { wireLogoPicker(form, p); moneyHint(form, 'price_from'); moneyHint(form, 'price_to'); },
+    onOpen: (form) => { wireLogoPicker(form, p); moneyHint(form, 'price_from'); moneyHint(form, 'price_to'); picker = wireBrochurePicker(form, p || {}); },
     onSubmit: async (f) => {
-      const saved = p ? await api('PUT', `/api/projects/${p.id}`, f) : await api('POST', '/api/projects', f);
+      const target = p || created;
+      // If the project was created but the brochure upload failed, a retry only re-sends the brochure.
+      const saved = target ? await api('PUT', `/api/projects/${target.id}`, f) : await api('POST', '/api/projects', f);
+      created = saved;
+      if (picker?.changed) {
+        try { await picker.save(saved.id); } catch (e) {
+          await loadProjects();
+          throw new Error(`Project saved, but the brochure upload failed: ${e.message}. Press Save to retry.`);
+        }
+      }
       await loadProjects();
       toast(p ? 'Project updated' : 'Project created 🏗️');
       after(saved);
@@ -1105,6 +1117,18 @@ async function viewProjects(view) {
     ${archived.length ? `<div class="card"><h2>Archived</h2>${archived.map((p) => `<a class="btn sm" href="#/projects/${p.id}">${projectLogo(p, 20)} ${esc(p.name)}</a>`).join(' ')}</div>` : ''}`;
   $('#proj-filters').addEventListener('change', (e) => { location.hash = `#/projects?days=${formData(e.currentTarget).days}`; });
   $('#add-project').addEventListener('click', () => openProjectModal(null, (saved) => { location.hash = `#/projects/${saved.id}`; }));
+}
+
+function brochureCard(p) {
+  const b = p.brochure;
+  return `<div class="card"><div class="card-title"><h2>📄 Brochure</h2>
+      <div class="btn-row">${b ? `<a class="btn sm" href="${b.download_url}" download>⬇️ Download</a>` : ''}
+        <button class="sm primary" id="bro-manage">${b ? '🔁 Replace / change cover' : '📤 Upload brochure'}</button>
+        ${b ? '<button class="sm danger" id="bro-remove">🗑️ Remove</button>' : ''}</div></div>
+    ${b ? `<div class="bro-row">${b.cover_url ? `<a class="bro-thumb" href="${b.download_url}" download><img src="${b.cover_url}" alt="Brochure first page"></a>` : ''}
+      <div class="small"><b>${esc(b.name)}</b><br>${esc(b.ext.toUpperCase())} · ${fmtBytes(b.size)} · uploaded ${esc(timeAgo(b.uploaded_at))}<br>
+        ${b.downloads} download${b.downloads === 1 ? '' : 's'} from the website${p.active ? '' : '<br><span class="chip grey">Hidden on the website while the project is archived</span>'}</div></div>`
+    : '<div class="empty small">No brochure yet. Upload a PDF, Word, PowerPoint, text or image file — its first page appears on the website with a download button.</div>'}</div>`;
 }
 
 async function viewProject(view, id) {
@@ -1143,9 +1167,24 @@ async function viewProject(view, id) {
         <button class="danger" id="delete-project">🗑️ Delete</button>
       </div>
     </div>
+    ${brochureCard(p)}
     <form class="toolbar" id="proj-dash-filters"><select name="days">${periodOptions(days)}</select></form>
     ${dashboardBody(d, { project: p.name })}`;
   $('#proj-dash-filters').addEventListener('change', (e) => { location.hash = `#/projects/${p.id}?days=${formData(e.currentTarget).days}`; });
+  $('#bro-manage')?.addEventListener('click', () => openModal({
+    title: p.brochure ? 'Replace brochure' : 'Upload brochure', submitLabel: 'Save brochure',
+    body: brochurePickerHtml(p),
+    onOpen: (form) => { form.picker = wireBrochurePicker(form, p); },
+    onSubmit: async (_f, form) => {
+      if (!form.picker.changed) throw new Error('Choose a brochure file or a cover image');
+      await form.picker.save(p.id);
+      await loadProjects(); toast('Brochure saved 📄'); router();
+    },
+  }));
+  $('#bro-remove')?.addEventListener('click', async () => {
+    if (!(await confirmModal('Remove brochure?', `Remove the brochure from ${p.name}? It will disappear from the website.`, 'Remove'))) return;
+    try { await api('DELETE', `/api/projects/${p.id}/brochure`); await loadProjects(); toast('Brochure removed'); router(); } catch (e) { toast(e.message, true); }
+  });
   $('#edit-project').addEventListener('click', () => openProjectModal(p, () => router()));
   $('#toggle-project').addEventListener('click', async () => {
     try { await api('PUT', `/api/projects/${p.id}`, { active: !p.active }); await loadProjects(); toast(p.active ? 'Project archived' : 'Project restored'); router(); } catch (e) { toast(e.message, true); }
@@ -1324,7 +1363,7 @@ async function viewFlats(view) {
     ${lead ? `<div class="card select-banner">🎯 Choosing a flat for <b>${esc(lead.full_name)}</b>${lead.configuration ? ` (wants ${esc(lead.configuration)})` : ''} — tap a green flat to hold it for 48 hours. <a href="#/leads/${lead.id}">Cancel</a></div>` : ''}
     <div class="proj-tabs">${projects.map((pr) => `<a class="proj-tab${pr.id === pid ? ' active' : ''}" href="${link({ project: pr.id, tower: '', config: '' })}">${projectLogo(pr, 28)}<span>${esc(pr.name)}</span></a>`).join('')}</div>
     <div class="card">
-      <div class="card-title"><h2>${projectLogo(p, 28)} ${esc(p.name)}</h2><span class="chip gold">${p.basic_rate ? `${inr(p.basic_rate)} / sq ft` : 'Rate not set'}</span></div>
+      <div class="card-title"><h2>${projectLogo(p, 28)} ${esc(p.name)}</h2><div class="btn-row">${projects.find((x) => x.id === pid)?.brochure ? `<a class="btn sm" href="${projects.find((x) => x.id === pid).brochure.download_url}" download>📄 Brochure</a>` : ''}<span class="chip gold">${p.basic_rate ? `${inr(p.basic_rate)} / sq ft` : 'Rate not set'}</span></div></div>
       ${units.length ? `
       <div class="flat-stats">
         <div><span>Total flats</span><b>${units.length}</b></div><div class="ok"><span>Available</span><b>${count('available')}</b></div>
