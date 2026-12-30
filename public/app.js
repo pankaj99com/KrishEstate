@@ -12,6 +12,8 @@ const state = { me: null, meta: null, users: null, projects: [], projectMeta: nu
 
 async function api(method, url, body) {
   const opts = { method, headers: {}, credentials: 'same-origin' };
+  // The server only accepts JSON for state-changing calls (CSRF guard), so DELETE etc. always send a JSON body.
+  if (body === undefined && method !== 'GET') body = {};
   if (body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
   const res = await fetch(url, opts);
   let data = null;
@@ -73,6 +75,7 @@ const activityLabel = (t) => ({
   call: '📞 Call', whatsapp: '💬 WhatsApp/SMS', meeting: '🤝 Meeting', site_visit: '🏗️ Site visit', email: '✉️ Email', note: '📝 Note',
   created: '🆕 Registered', stage_change: '➡️ Stage moved', follow_up: '⏰ Follow-up set', updated: '✏️ Details edited',
   won: '🎉 Booked', lost: '❌ Lost', reassigned: '🔁 Reassigned', reopened: '↩️ Reopened', unit_hold: '🏢 Flat on hold', unit_release: '🔓 Hold released',
+  quote: '🏷️ Price negotiated',
   enquiry: '🔁 Enquired again', payment: '💳 Payment', missed_call: '📵 Missed call',
 }[t] || t);
 const toLocalInput = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
@@ -778,6 +781,7 @@ async function viewLead(view, id) {
     tcall: () => trackedCall(l, reload),
     payreq: () => openPaymentRequest(l, leadUnits, reload),
     release: async (unitId) => { await api('POST', `/api/units/${unitId}/release`, {}); toast('Hold released'); reload(); },
+    quote: (unitId) => openQuoteModal(leadUnits.find((u) => u.id === unitId), reload),
     lost: () => openModal({
       title: 'Mark as lost', submitLabel: 'Mark lost', submitClass: 'danger',
       body: field('lost_reason', 'Reason', { required: true, options: state.meta.options.lostReasons }) + field('note', 'Explain', { type: 'textarea', required: true }),
@@ -1147,9 +1151,16 @@ async function viewProject(view, id) {
     try { await api('PUT', `/api/projects/${p.id}`, { active: !p.active }); await loadProjects(); toast(p.active ? 'Project archived' : 'Project restored'); router(); } catch (e) { toast(e.message, true); }
   });
   $('#delete-project').addEventListener('click', async () => {
-    if (!(await confirmModal('Delete project?', `Delete ${p.name}? If customers are linked to it, it will be archived instead so history is kept.`, 'Delete'))) return;
+    if (!(await confirmModal('Delete project?', `Permanently delete ${p.name} and all its flats? This cannot be undone.`, 'Delete'))) return;
     try {
-      const r = await api('DELETE', `/api/projects/${p.id}`);
+      let r;
+      try {
+        r = await api('DELETE', `/api/projects/${p.id}`);
+      } catch (e) {
+        if (!e.data?.needsForce) throw e;
+        if (!(await confirmModal('Customers are linked to this project', `${e.data.leads} lead(s) belong to ${p.name}. Delete the project and its flats anyway? The leads are kept with their history (any held/booked flat in this project is removed). Use 🗄️ Archive instead if you only want to hide it.`, 'Delete permanently'))) return;
+        r = await api('DELETE', `/api/projects/${p.id}?force=1`);
+      }
       await loadProjects();
       toast(r.message || 'Project deleted');
       location.hash = '#/projects';
@@ -1164,14 +1175,58 @@ const UNIT_STATUS = { available: ['Available', 'ok'], hold: ['On hold', 'warn'],
 const unitLabel = (u) => `${u.tower}-${u.unit_no}`;
 const floorLabel = (f) => (f === 0 ? 'G' : `F${f}`);
 
+function quoteText(u) {
+  if (u.quoted_price == null) return '';
+  const off = u.price ? u.price - u.quoted_price : 0;
+  return ` · Negotiated <b>${inrShort(u.quoted_price)}</b>${off > 0 ? ` <span class="chip ok">${pct(off / u.price)} off · ${inrShort(off)} less</span>` : off < 0 ? ` <span class="chip">${inrShort(-off)} above list</span>` : ''}`;
+}
+
+// Negotiated / discounted price for a held flat: enter the final price or a discount %, either updates the other.
+function openQuoteModal(u, after) {
+  if (!u) return;
+  const list = u.price || 0;
+  const cur = u.quoted_price ?? '';
+  const curPct = list && u.quoted_price != null ? +((1 - u.quoted_price / list) * 100).toFixed(2) : '';
+  openModal({
+    title: `Negotiate price · ${u.project_name ? `${u.project_name} ` : ''}${unitLabel(u)}`,
+    submitLabel: 'Save negotiated price', submitClass: 'primary',
+    body: `<p class="small">List price <b>${list ? inr(list) : 'not set'}</b>${list ? ` (${u.area_sqft} sq ft)` : ''}</p>
+      ${list ? field('discount_pct', 'Discount (%)', { type: 'number', value: curPct, attrs: 'min="0" max="99.99" step="0.01" inputmode="decimal"' }) : ''}
+      ${field('price', 'Negotiated / final price (₹)', { type: 'number', required: true, value: cur, hint: ' ', attrs: 'min="1" inputmode="numeric"' })}
+      ${field('note', 'Notes (what was offered, approvals, conditions)', { type: 'textarea', value: u.quote_note || '' })}
+      ${u.quoted_price != null ? '<button type="button" class="sm danger" data-q="clear">Remove negotiated price</button>' : ''}`,
+    onOpen: (form) => {
+      const price = $('[name=price]', form);
+      const disc = $('[name=discount_pct]', form);
+      const hint = $('#h-price', form);
+      const update = () => {
+        const v = Number(price.value);
+        hint.textContent = list && v ? (v < list ? `${pct(1 - v / list)} discount — ${inrShort(list - v)} below list` : v > list ? `${inrShort(v - list)} above list price` : 'Same as list price') : (v ? `= ${inrShort(v)}` : '');
+      };
+      disc?.addEventListener('input', () => { const d = Number(disc.value); if (d > 0 && d < 100) price.value = Math.round(list * (1 - d / 100)); update(); });
+      price.addEventListener('input', () => { const v = Number(price.value); if (disc) disc.value = v && list ? +((1 - v / list) * 100).toFixed(2) : ''; update(); });
+      update();
+      $('[data-q=clear]', form)?.addEventListener('click', async () => {
+        try { await api('POST', `/api/units/${u.id}/quote`, { price: null }); modal.close(); toast('Negotiated price removed'); after(); } catch (e) { toast(e.message, true); }
+      });
+    },
+    onSubmit: async (f) => {
+      await api('POST', `/api/units/${u.id}/quote`, { price: Number(f.price), note: f.note });
+      toast('Negotiated price saved');
+      after();
+    },
+  });
+}
+
 function flatCard(l, units, proj) {
   const open = l.status === 'open';
   const held = units.find((u) => u.status === 'hold');
   const rows = units.map((u) => `<div class="flat-line">
       <div><b>${esc(u.project_name)} · ${esc(unitLabel(u))}</b> <span class="chip ${UNIT_STATUS[u.status][1]}">${UNIT_STATUS[u.status][0]}</span>
         <div class="small muted">${esc(u.configuration)} · ${u.area_sqft} sq ft${u.dimensions ? ` · ${esc(u.dimensions)}` : ''}${u.facing ? ` · ${esc(u.facing)} facing` : ''}</div>
-        <div class="small">List price <b>${inrShort(u.price)}</b>${u.deal_value ? ` · Booked at <b>${inrShort(u.deal_value)}</b>` : ''}${u.status === 'hold' ? ` · hold ends ${esc(timeAgo(u.hold_until))}` : ''}</div></div>
-      ${u.status === 'hold' && open ? `<div class="btn-row"><button class="sm ok" data-act="won" data-unit="${u.id}">🎉 Book this flat</button><button class="sm" data-act="release" data-unit="${u.id}">🔓 Release</button></div>` : ''}
+        <div class="small">List price <b>${inrShort(u.price)}</b>${u.status === 'hold' || !u.deal_value ? quoteText(u) : ''}${u.deal_value ? ` · Booked at <b>${inrShort(u.deal_value)}</b>` : ''}${u.status === 'hold' ? ` · hold ends ${esc(timeAgo(u.hold_until))}` : ''}</div>
+        ${u.quote_note && u.status === 'hold' ? `<div class="small muted">💬 ${esc(u.quote_note)}</div>` : ''}</div>
+      ${u.status === 'hold' && open ? `<div class="btn-row"><button class="sm ok" data-act="won" data-unit="${u.id}">🎉 Book this flat</button><button class="sm" data-act="quote" data-unit="${u.id}">🏷️ ${u.quoted_price != null ? 'Edit negotiated price' : 'Negotiate price'}</button><button class="sm" data-act="release" data-unit="${u.id}">🔓 Release</button></div>` : ''}
     </div>`).join('');
   const chooseLink = proj ? `#/flats?project=${proj.id}&lead=${l.id}${l.configuration ? `&config=${encodeURIComponent(l.configuration)}` : ''}` : '#/flats';
   return `<div class="card"><div class="card-title"><h2>🏢 Flat</h2>${open && !held ? `<a class="btn sm primary" href="${chooseLink}">Choose / hold a flat</a>` : ''}</div>
@@ -1184,13 +1239,14 @@ async function openBookingModal(l, proj, unitId, after) {
   const choices = units.filter((u) => u.status === 'available' || (u.status === 'hold' && u.lead_id === l.id))
     .sort((a, b) => (b.status === 'hold') - (a.status === 'hold') || (b.configuration === l.configuration) - (a.configuration === l.configuration) || a.tower.localeCompare(b.tower) || a.floor - b.floor);
   const pre = choices.find((u) => u.id === unitId) || choices.find((u) => u.status === 'hold');
+  const offer = (u) => u?.quoted_price ?? u?.price;
   const body = choices.length
-    ? field('unit_id', 'Flat being booked', { required: true, value: pre?.id ?? '', options: choices.map((u) => [u.id, `${unitLabel(u)} · ${u.configuration} · ${u.area_sqft} sq ft · ${inrShort(u.price)}${u.status === 'hold' ? ' (held for this customer)' : ''}`]) })
+    ? field('unit_id', 'Flat being booked', { required: true, value: pre?.id ?? '', options: choices.map((u) => [u.id, `${unitLabel(u)} · ${u.configuration} · ${u.area_sqft} sq ft · ${inrShort(u.price)}${u.quoted_price != null ? ` → negotiated ${inrShort(u.quoted_price)}` : ''}${u.status === 'hold' ? ' (held for this customer)' : ''}`]) })
       + '<div class="hint small muted" id="list-price"></div>'
     : field('unit', 'Flat / unit number', { required: true, attrs: 'placeholder="e.g. Tower B – 1204"' });
   openModal({
     title: 'Mark as booked 🎉', submitLabel: 'Confirm booking', submitClass: 'ok',
-    body: body + field('deal_value', 'Actual booking value (₹)', { type: 'number', required: true, value: pre?.price ?? l.budget ?? '', hint: ' ', attrs: 'inputmode="numeric" min="1"' })
+    body: body + field('deal_value', 'Actual booking value (₹)', { type: 'number', required: true, value: offer(pre) ?? l.budget ?? '', hint: ' ', attrs: 'inputmode="numeric" min="1"' })
       + field('note', 'Notes (payment plan, token amount…)', { type: 'textarea' }),
     onOpen: (form) => {
       const sel = $('[name=unit_id]', form);
@@ -1199,11 +1255,11 @@ async function openBookingModal(l, proj, unitId, after) {
       const hint = $('#h-deal_value', form);
       const update = () => {
         const u = choices.find((x) => x.id === Number(sel?.value));
-        if (info) info.textContent = u ? `List price ${inr(u.price)} (${u.area_sqft} sq ft × ${inr(u.rate)}/sq ft)` : '';
+        if (info) info.textContent = u ? `List price ${inr(u.price)} (${u.area_sqft} sq ft × ${inr(u.rate)}/sq ft)${u.quoted_price != null ? ` · negotiated ${inr(u.quoted_price)}` : ''}` : '';
         const v = Number(val.value);
         hint.textContent = u && v ? (v < u.price ? `${pct(1 - v / u.price)} discount (${inrShort(u.price - v)} below list)` : v > u.price ? `${inrShort(v - u.price)} above list price` : 'At list price') : (v ? `= ${inrShort(v)}` : '');
       };
-      sel?.addEventListener('change', () => { const u = choices.find((x) => x.id === Number(sel.value)); if (u) val.value = u.price; update(); });
+      sel?.addEventListener('change', () => { const u = choices.find((x) => x.id === Number(sel.value)); if (u) val.value = offer(u); update(); });
       val.addEventListener('input', update);
       update();
     },
@@ -1314,6 +1370,7 @@ async function openUnitModal(u, p, lead, facings, allUnits = []) {
       ${dd('Status', `<span class="chip ${UNIT_STATUS[u.status][1]}">${UNIT_STATUS[u.status][0]}</span>`)}
       ${u.status === 'hold' ? dd('Held by', `${esc(u.held_by_name || '—')} · ends ${esc(timeAgo(u.hold_until))}`) : ''}
       ${u.lead_name ? dd('Customer', `<a href="#/leads/${u.lead_id}">${esc(u.lead_name)}</a>`) : ''}
+      ${u.status === 'hold' && u.quoted_price != null ? dd('Negotiated price', `${inrShort(u.quoted_price)}${u.price && u.quoted_price < u.price ? ` (${pct(1 - u.quoted_price / u.price)} off)` : ''}${u.quote_note ? ` · ${esc(u.quote_note)}` : ''}`) : ''}
       ${u.status === 'booked' && u.deal_value ? dd('Booked at', `${inrShort(u.deal_value)}${u.price ? ` (${u.deal_value < u.price ? `${pct(1 - u.deal_value / u.price)} below list` : 'at/above list'})` : ''}`) : ''}
     </div>
     ${u.status === 'available' ? (lead
@@ -1321,6 +1378,7 @@ async function openUnitModal(u, p, lead, facings, allUnits = []) {
       : `<div class="mt">${field('lead_id', 'Hold for customer (48 hours)', { options: leadOptions, hint: leadOptions.length ? 'Only your open customers are listed.' : 'No open customers.' })}</div>`) : ''}
     <div class="btn-row mt">
       ${canRelease ? '<button type="button" data-u="release">🔓 Release hold</button>' : ''}
+      ${u.status === 'hold' && u.lead_id && (admin || u.mine) ? `<button type="button" data-u="quote">🏷️ ${u.quoted_price != null ? 'Edit negotiated price' : 'Negotiate price'}</button>` : ''}
       ${u.status === 'hold' && u.lead_id && (admin || u.mine) ? `<a class="btn ok" href="#/leads/${u.lead_id}?book=${u.id}">🎉 Book now</a>` : ''}
       ${admin ? '<button type="button" data-u="edit">✏️ Edit flat</button>' : ''}
       ${admin && u.status === 'available' ? '<button type="button" data-u="block">⛔ Block</button>' : ''}
@@ -1349,6 +1407,7 @@ async function openUnitModal(u, p, lead, facings, allUnits = []) {
           if (act === 'block' || act === 'unblock') { await api('PUT', `/api/units/${u.id}`, { status: act === 'block' ? 'blocked' : 'available' }); toast(act === 'block' ? 'Flat blocked' : 'Flat available again'); refresh(); }
           if (act === 'delete') { await api('DELETE', `/api/units/${u.id}`); toast('Flat deleted'); refresh(); }
           if (act === 'edit') openUnitEditModal(u, facings);
+          if (act === 'quote') openQuoteModal({ ...u, project_name: p.name }, () => router());
         } catch (e) { toast(e.message, true); }
       }));
     },

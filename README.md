@@ -17,7 +17,7 @@ app has a **🌐 Website** link, so there's no second login. Customers who sign 
 numbers cannot be used to create customer accounts.
 
 **Every customer sign-up and request becomes a lead automatically** (integration *“Customer portal – website sign-ups”*,
-ID `KRE-WEB-…`), is auto-assigned round-robin to a sales person, and the request appears in the lead's timeline.
+ID `KRE-WEB-…`), is auto-assigned round-robin to a sales person (interior design enquiries go to the admin), and the request appears in the lead's timeline.
 Site-visit requests also set the lead's next follow-up. An existing open lead with the same mobile number is reused (no duplicates).
 
 ## Run it
@@ -84,7 +84,8 @@ share the same logo. Logos appear on leads, the registration form, dashboard and
 
 Each project has its own page with an inventory ring (units sold / left), booked value, and the full dashboard
 (funnel, scorecard, sources, trends…) filtered to that project. The main dashboard shows a swipeable project strip and
-can be filtered by project. Projects with customers can only be archived, not deleted, so history is kept.
+can be filtered by project. Admin can archive a project (hidden, history kept) or delete it permanently; if customers are
+linked, a second confirmation is required — the project and its flats are removed while the leads and their history are kept.
 
 ## Look & feel
 
@@ -103,6 +104,9 @@ first column), a scroll-progress bar and a back-to-top button. Animations switch
   or "only available". Tap a flat to see area, dimensions, facing, rate and list price (area × rate).
 * Sales people can **hold** an available flat for one of their open customers for 48 hours (expires automatically), release it,
   and **book** it — booking now requires choosing the actual flat, and shows the discount vs list price as you type the amount.
+  While a flat is on hold, **🏷️ Negotiate price** records the discounted / final quote agreed with the customer (enter the price
+  or a discount %); it is shown against the list price, logged in the lead's journey, and pre-filled as the booking value.
+  The negotiated price is cleared when the hold ends.
   Losing or reopening a customer frees the flat. Sales people only see customer names on their own holds/bookings.
 * **Earnings — actual vs estimated** (dashboard and each project page): estimated = all flats at list price, actual = real booking
   amounts, % achieved, earned in the selected period, unsold stock value, discount vs list (overall, per project and per sales
@@ -112,7 +116,8 @@ first column), a scroll-progress bar and a back-to-top button. Animations switch
 
 * **One integration per platform / campaign**, each with its own **unique ID** (e.g. `KRE-FB-F9TB`), secret token, lead link,
   property-page tracking link and tracking phone number. Built-in types: 99acres, MagicBricks, Housing.com, NoBroker,
-  Facebook Lead Ads, Instagram Lead Ads, Google Ads, website. Leads are auto-assigned (round-robin or one sales person),
+  Facebook Lead Ads, Instagram Lead Ads, Google Ads, website. Leads are auto-assigned (round-robin or one sales person;
+  leads whose campaign mentions *interior* go to the admin),
   duplicates are matched to the existing open lead, and every lead shows "came from … · ID · campaign".
 * **Lead link** `POST /hooks/lead/<ID>?token=…` accepts portal fields (SenderName/SenderMobile/QueryInfo…), generic JSON,
   Zapier/Make exports and Meta `field_data`. Facebook/Instagram webhooks are supported (verify token = integration token;

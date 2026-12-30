@@ -294,6 +294,13 @@ if (!leadCols.includes('campaign')) db.exec("ALTER TABLE leads ADD COLUMN campai
 if (!leadCols.includes('external_ref')) db.exec("ALTER TABLE leads ADD COLUMN external_ref TEXT NOT NULL DEFAULT ''");
 if (!leadCols.includes('first_call_at')) db.exec('ALTER TABLE leads ADD COLUMN first_call_at TEXT');
 
+// Negotiated (discounted) price agreed with the customer for a held flat.
+const unitCols = db.prepare('PRAGMA table_info(units)').all().map((c) => c.name);
+if (!unitCols.includes('quoted_price')) db.exec('ALTER TABLE units ADD COLUMN quoted_price INTEGER');
+if (!unitCols.includes('quote_note')) db.exec("ALTER TABLE units ADD COLUMN quote_note TEXT NOT NULL DEFAULT ''");
+if (!unitCols.includes('quoted_by')) db.exec('ALTER TABLE units ADD COLUMN quoted_by INTEGER REFERENCES users(id)');
+if (!unitCols.includes('quoted_at')) db.exec('ALTER TABLE units ADD COLUMN quoted_at TEXT');
+
 // Starter stories for the public website. They are marked unverified, so the site labels them "Illustrative story"
 // until the admin replaces them with real customers' words (with consent) and ticks "verified".
 // Seeding runs once, atomically; stories already present (by name) are skipped, so an interrupted earlier seed is completed.

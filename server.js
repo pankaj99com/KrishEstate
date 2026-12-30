@@ -179,7 +179,9 @@ app.use(express.json({ limit: '200kb', verify: (req, _res, buf) => { req.rawBody
 app.use(['/hooks', '/p', '/pay'], express.urlencoded({ extended: false, limit: '100kb', verify: (req, _res, buf) => { req.rawBody = buf; } }));
 // State-changing API calls must be JSON; together with SameSite=Strict cookies this blocks CSRF.
 app.use(['/api', '/c/api'], (req, _res, next) => {
-  if (['POST', 'PUT', 'DELETE'].includes(req.method) && !req.is('application/json')) {
+  // A bodiless DELETE is allowed: cross-site pages cannot send DELETE without a CORS preflight.
+  const emptyDelete = req.method === 'DELETE' && !Number(req.headers['content-length'] || 0) && !req.headers['transfer-encoding'];
+  if (['POST', 'PUT', 'DELETE'].includes(req.method) && !emptyDelete && !req.is('application/json')) {
     return next(new HttpError(415, 'Requests must be JSON'));
   }
   next();
@@ -491,6 +493,7 @@ app.get('/api/leads/:id', wrap((req) => {
     FROM activities a LEFT JOIN users u ON u.id = a.user_id WHERE a.lead_id = ? ORDER BY a.created_at DESC, a.id DESC`).all(lead.id);
   releaseExpiredHolds();
   const units = db.prepare(`SELECT u.id, u.tower, u.floor, u.unit_no, u.configuration, u.area_sqft, u.dimensions, u.facing, u.status, u.hold_until, u.deal_value,
+      u.quoted_price, u.quote_note, u.quoted_at,
       p.id AS project_id, p.name AS project_name, u.area_sqft * COALESCE(u.rate_override, p.basic_rate, 0) AS price
     FROM units u JOIN projects p ON p.id = u.project_id WHERE u.lead_id = ? ORDER BY u.status`).all(lead.id);
   return { lead, activities, units };
@@ -588,7 +591,7 @@ app.post('/api/leads/:id/close', wrap((req) => {
     transaction(() => {
       db.prepare("UPDATE leads SET status = 'won', stage = 'booked', deal_value = ?, next_follow_up = NULL, closed_at = datetime('now') WHERE id = ?").run(value, lead.id);
       if (unit) {
-        db.prepare("UPDATE units SET status = 'available', lead_id = NULL, held_by = NULL, hold_until = NULL WHERE lead_id = ? AND status = 'hold' AND id != ?").run(lead.id, unit.id);
+        db.prepare(`UPDATE units SET status = 'available', lead_id = NULL, held_by = NULL, hold_until = NULL, ${CLEAR_QUOTE} WHERE lead_id = ? AND status = 'hold' AND id != ?`).run(lead.id, unit.id);
         db.prepare("UPDATE units SET status = 'booked', lead_id = ?, held_by = NULL, hold_until = NULL, deal_value = ?, booked_at = datetime('now') WHERE id = ?").run(lead.id, value, unit.id);
         if (lead.project !== unit.project_name) db.prepare('UPDATE leads SET project = ? WHERE id = ?').run(unit.project_name, lead.id);
       }
@@ -768,26 +771,33 @@ app.delete('/api/projects/:id', adminOnly, wrap((req) => {
   const existing = db.prepare('SELECT * FROM projects WHERE id = ?').get(Number(req.params.id));
   if (!existing) throw new HttpError(404, 'Project not found');
   const used = db.prepare('SELECT COUNT(*) AS c FROM leads WHERE project = ?').get(existing.name).c;
-  if (used) {
-    db.prepare('UPDATE projects SET active = 0 WHERE id = ?').run(existing.id);
-    audit(req.user.id, 'project_archived', existing.name);
-    return { ok: true, archived: true, message: `${used} lead(s) belong to this project, so it was archived instead of deleted.` };
+  const force = req.query.force === '1' || req.body?.force === true;
+  if (used && !force) {
+    throw new HttpError(409, `${used} lead(s) belong to ${existing.name}. Archive it to keep it out of use, or delete it permanently.`, { leads: used, needsForce: true });
   }
-  db.prepare('UPDATE payments SET unit_id = NULL WHERE unit_id IN (SELECT id FROM units WHERE project_id = ?)').run(existing.id);
-  db.prepare('DELETE FROM units WHERE project_id = ?').run(existing.id);
-  db.prepare('DELETE FROM projects WHERE id = ?').run(existing.id);
-  audit(req.user.id, 'project_deleted', existing.name);
-  return { ok: true };
+  transaction(() => {
+    const linked = db.prepare("SELECT lead_id, tower, unit_no, status FROM units WHERE project_id = ? AND lead_id IS NOT NULL AND status IN ('hold','booked')").all(existing.id);
+    db.prepare('UPDATE payments SET unit_id = NULL WHERE unit_id IN (SELECT id FROM units WHERE project_id = ?)').run(existing.id);
+    db.prepare('UPDATE customer_requests SET project_id = NULL WHERE project_id = ?').run(existing.id);
+    db.prepare('DELETE FROM units WHERE project_id = ?').run(existing.id);
+    db.prepare('DELETE FROM projects WHERE id = ?').run(existing.id);
+    // Leads keep the project name as text, so their history still shows which project they were about.
+    for (const x of linked) logActivity(x.lead_id, req.user.id, 'note', `Project ${existing.name} was deleted by the admin; flat ${x.tower}-${x.unit_no} (${x.status === 'hold' ? 'on hold' : 'booked'}) was removed with it.`);
+  });
+  audit(req.user.id, 'project_deleted', `${existing.name}${used ? ` (${used} linked lead(s) kept)` : ''}`);
+  return { ok: true, message: used ? `${existing.name} deleted. ${used} linked lead(s) were kept with their history.` : `${existing.name} deleted.` };
 }));
 
 // ----- Flats inventory -----
 const HOLD_HOURS = 48;
 const FACINGS = ['East', 'West', 'North', 'South', 'North-East', 'North-West', 'South-East', 'South-West'];
+// A negotiated price belongs to the customer holding the flat, so it is cleared whenever the flat is freed.
+const CLEAR_QUOTE = "quoted_price = NULL, quote_note = '', quoted_by = NULL, quoted_at = NULL";
 function releaseExpiredHolds() {
-  db.prepare("UPDATE units SET status = 'available', lead_id = NULL, held_by = NULL, hold_until = NULL WHERE status = 'hold' AND hold_until < datetime('now')").run();
+  db.prepare(`UPDATE units SET status = 'available', lead_id = NULL, held_by = NULL, hold_until = NULL, ${CLEAR_QUOTE} WHERE status = 'hold' AND hold_until < datetime('now')`).run();
 }
 function freeLeadUnits(leadId) {
-  db.prepare("UPDATE units SET status = 'available', lead_id = NULL, held_by = NULL, hold_until = NULL, deal_value = NULL, booked_at = NULL WHERE lead_id = ? AND status IN ('hold','booked')").run(leadId);
+  db.prepare(`UPDATE units SET status = 'available', lead_id = NULL, held_by = NULL, hold_until = NULL, deal_value = NULL, booked_at = NULL, ${CLEAR_QUOTE} WHERE lead_id = ? AND status IN ('hold','booked')`).run(leadId);
 }
 function getProjectOr404(id) {
   const p = db.prepare(`SELECT ${projectColumns} FROM projects WHERE id = ?`).get(Number(id));
@@ -834,6 +844,7 @@ app.get('/api/projects/:id/units', wrap((req) => {
       hold_until: u.hold_until, held_by_name: u.status === 'hold' ? u.held_by_name : null, mine,
       lead_id: admin || mine ? u.lead_id : null, lead_name: admin || mine ? u.lead_name : null,
       deal_value: admin || mine ? u.deal_value : null, booked_at: u.booked_at,
+      quoted_price: admin || mine ? u.quoted_price : null, quote_note: admin || mine ? u.quote_note : '',
     };
   });
   return { project: p, units, facings: FACINGS, holdHours: HOLD_HOURS };
@@ -899,7 +910,7 @@ app.post('/api/units/:id/hold', wrap((req) => {
   const existing = db.prepare("SELECT tower, unit_no FROM units WHERE lead_id = ? AND status = 'hold'").get(lead.id);
   if (existing) throw bad(`This customer already holds ${existing.tower}-${existing.unit_no}. Release it first.`);
   transaction(() => {
-    db.prepare(`UPDATE units SET status = 'hold', lead_id = ?, held_by = ?, hold_until = datetime('now', '+${HOLD_HOURS} hours') WHERE id = ?`).run(lead.id, req.user.id, u.id);
+    db.prepare(`UPDATE units SET status = 'hold', lead_id = ?, held_by = ?, hold_until = datetime('now', '+${HOLD_HOURS} hours'), ${CLEAR_QUOTE} WHERE id = ?`).run(lead.id, req.user.id, u.id);
     if (lead.project !== u.project_name) db.prepare('UPDATE leads SET project = ? WHERE id = ?').run(u.project_name, lead.id);
     logActivity(lead.id, req.user.id, 'unit_hold', `Holding ${u.project_name} ${u.tower}-${u.unit_no} (${u.configuration}, ${u.area_sqft} sq ft) for ${HOLD_HOURS} hours`);
   });
@@ -912,10 +923,49 @@ app.post('/api/units/:id/release', wrap((req) => {
   const owner = u.lead_id ? db.prepare('SELECT assigned_to FROM leads WHERE id = ?').get(u.lead_id)?.assigned_to : null;
   if (req.user.role !== 'admin' && u.held_by !== req.user.id && owner !== req.user.id) throw new HttpError(403, 'Only the sales person holding this flat or the admin can release it');
   transaction(() => {
-    db.prepare("UPDATE units SET status = 'available', lead_id = NULL, held_by = NULL, hold_until = NULL WHERE id = ?").run(u.id);
+    db.prepare(`UPDATE units SET status = 'available', lead_id = NULL, held_by = NULL, hold_until = NULL, ${CLEAR_QUOTE} WHERE id = ?`).run(u.id);
     if (u.lead_id) logActivity(u.lead_id, req.user.id, 'unit_release', `Released hold on ${u.project_name} ${u.tower}-${u.unit_no}`);
   });
   return { ok: true };
+}));
+
+// Negotiated / discounted price for a flat held for a customer. Send price (₹) or discount_pct; price null clears it.
+app.post('/api/units/:id/quote', wrap((req) => {
+  releaseExpiredHolds();
+  const u = getUnitOr404(req.params.id);
+  if (u.status !== 'hold' || !u.lead_id) throw bad('Hold this flat for the customer before negotiating a price');
+  const lead = getLeadFor(req, u.lead_id);
+  requireOpen(lead);
+  const b = req.body || {};
+  const label = `${u.project_name} ${u.tower}-${u.unit_no}`;
+  const list = u.area_sqft * (u.rate_override ?? u.basic_rate ?? 0);
+  const inr = (n) => `₹${n.toLocaleString('en-IN')}`;
+  if (b.price === null || b.price === '') {
+    if (u.quoted_price == null) throw bad('No negotiated price to remove');
+    transaction(() => {
+      db.prepare(`UPDATE units SET ${CLEAR_QUOTE} WHERE id = ?`).run(u.id);
+      logActivity(lead.id, req.user.id, 'quote', `Removed negotiated price for ${label} — back to list price${list ? ` ${inr(list)}` : ''}`);
+    });
+    return { ok: true };
+  }
+  let price;
+  if (b.discount_pct !== undefined && b.discount_pct !== '' && (b.price === undefined || b.price === '')) {
+    const pctOff = Number(b.discount_pct);
+    if (!list) throw bad('Set the project basic rate first, or enter the negotiated price in ₹');
+    if (!Number.isFinite(pctOff) || pctOff <= 0 || pctOff >= 100) throw bad('Discount must be between 0 and 100%');
+    price = Math.round(list * (1 - pctOff / 100));
+  } else {
+    price = intOrNull(b.price);
+  }
+  if (!price || price < 1) throw bad('Enter the negotiated price');
+  if (price > 1e11) throw bad('Price looks too large');
+  const note = str(b.note, 500);
+  const diff = list ? (price < list ? ` — ${inr(list - price)} (${((1 - price / list) * 100).toFixed(1)}%) off list price ${inr(list)}` : price > list ? ` — ${inr(price - list)} above list price ${inr(list)}` : ' — same as list price') : '';
+  transaction(() => {
+    db.prepare("UPDATE units SET quoted_price = ?, quote_note = ?, quoted_by = ?, quoted_at = datetime('now') WHERE id = ?").run(price, note, req.user.id, u.id);
+    logActivity(lead.id, req.user.id, 'quote', `Negotiated price for ${label}: ${inr(price)}${diff}${note ? `. ${note}` : ''}`);
+  });
+  return { ok: true, quoted_price: price, list_price: list };
 }));
 
 // ----- Admin dashboard -----
@@ -1230,7 +1280,14 @@ function logEvent(integId, kind, status, leadId, message, payload) {
 }
 
 // Fair distribution: next lead goes to the active sales person who received an auto-assigned lead longest ago.
-function pickAssignee(integ) {
+// Interior design enquiries are handled by the admin, so they skip the sales rotation.
+const firstAdmin = () => db.prepare("SELECT * FROM users WHERE role = 'admin' AND active = 1 AND deleted = 0 ORDER BY id LIMIT 1").get();
+const isInteriorEnquiry = (d) => /interior/i.test(`${d.campaign || ''} ${d.project || ''}`);
+function pickAssignee(integ, { interior = false } = {}) {
+  if (interior) {
+    const admin = firstAdmin();
+    if (admin) return admin;
+  }
   if (integ?.assign_mode === 'fixed' && integ.assign_user) {
     const u = db.prepare('SELECT * FROM users WHERE id = ? AND active = 1 AND deleted = 0').get(integ.assign_user);
     if (u) return u;
@@ -1238,7 +1295,7 @@ function pickAssignee(integ) {
   return db.prepare(`SELECT u.* FROM users u WHERE u.role = 'sales' AND u.active = 1 AND u.deleted = 0
       ORDER BY (SELECT MAX(l.created_at) FROM leads l WHERE l.assigned_to = u.id AND l.integration_id IS NOT NULL) IS NOT NULL,
                (SELECT MAX(l.created_at) FROM leads l WHERE l.assigned_to = u.id AND l.integration_id IS NOT NULL), u.id LIMIT 1`).get()
-    || db.prepare("SELECT * FROM users WHERE role = 'admin' AND active = 1 AND deleted = 0 ORDER BY id LIMIT 1").get();
+    || firstAdmin();
 }
 
 // Accepts the field names used by portals, Facebook/Zapier exports, website forms and telephony providers.
@@ -1300,7 +1357,8 @@ function ingestLead(integ, d, { kind = 'lead', payload, label } = {}) {
     logEvent(integ?.id, kind, 'duplicate', existing.id, `Existing open lead #${existing.id} (${existing.full_name})`, payload);
     return { lead: existing, status: 'duplicate' };
   }
-  const assignee = pickAssignee(integ);
+  const interior = isInteriorEnquiry(d);
+  const assignee = pickAssignee(integ, { interior });
   const platform = PLATFORMS[integ?.platform] || PLATFORMS.website;
   const budget = parseBudget(d.budget);
   const id = transaction(() => {
@@ -1309,7 +1367,7 @@ function ingestLead(integ, d, { kind = 'lead', payload, label } = {}) {
       .run(str(d.name, 120) || `New enquiry ${phone}`, phone, str(d.email, 120), platform.source, matchProject(d.project) || integ?.project || '',
         matchConfig(d.configuration), budget, str(d.message, 2000), str(d.city, 60), assignee?.id ?? null, integ?.id ?? null, str(d.campaign, 120), str(d.external_ref, 80));
     const leadId = Number(info.lastInsertRowid);
-    logActivity(leadId, null, 'created', `Lead received from ${srcLabel}${integ ? ` (${integ.public_id})` : ''}${d.campaign ? ` · campaign "${str(d.campaign, 80)}"` : ''}. Auto-assigned to ${assignee ? fullName(assignee) : 'nobody'}.${d.message ? `\nCustomer: "${str(d.message, 300)}"` : ''}`, null, 'registered');
+    logActivity(leadId, null, 'created', `Lead received from ${srcLabel}${integ ? ` (${integ.public_id})` : ''}${d.campaign ? ` · campaign "${str(d.campaign, 80)}"` : ''}. Auto-assigned to ${assignee ? fullName(assignee) : 'nobody'}${interior && assignee?.role === 'admin' ? ' (interior design enquiries go to the admin)' : ''}.${d.message ? `\nCustomer: "${str(d.message, 300)}"` : ''}`, null, 'registered');
     return leadId;
   });
   logEvent(integ?.id, kind, 'created', id, `New lead #${id} → ${assignee ? fullName(assignee) : 'unassigned'}`, payload);
