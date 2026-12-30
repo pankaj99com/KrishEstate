@@ -1,5 +1,5 @@
-// Caches the app shell so it opens fast on phones; API calls always go to the network.
-const CACHE = 'krish-crm-v14';
+﻿// Caches the app shell so it opens fast on phones; API calls always go to the network.
+const CACHE = 'krish-crm-v15';
 const SHELL = ['/staff/', '/styles.css', '/app.js', '/brochure.js', '/listings.js', '/icon.svg', '/manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {

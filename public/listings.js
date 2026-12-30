@@ -6,8 +6,15 @@ const PHOTO_SIDE = 1600;
 const THUMB_SIDE = 480;
 const PHOTO_LIMIT_BYTES = 1150 * 1024;
 
+// Decodes a photo; falls back to an <img> (data: URL, allowed by the CSP) on browsers without createImageBitmap (older iPhones).
 async function loadImageBitmap(file) {
-  try { return await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch { return createImageBitmap(file); }
+  if (typeof createImageBitmap === 'function') {
+    try { return await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch { /* try without options */ }
+    try { return await createImageBitmap(file); } catch { /* fall back to <img> */ }
+  }
+  const url = await new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = () => reject(r.error); r.readAsDataURL(file); });
+  const img = await new Promise((resolve, reject) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = () => reject(new Error('Unreadable image')); i.src = url; });
+  return { source: img, width: img.naturalWidth, height: img.naturalHeight, close() {} };
 }
 function drawScaled(bmp, maxSide) {
   const k = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
@@ -15,7 +22,7 @@ function drawScaled(bmp, maxSide) {
   c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
   const ctx = c.getContext('2d');
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
-  ctx.drawImage(bmp, 0, 0, c.width, c.height);
+  ctx.drawImage(bmp.source || bmp, 0, 0, c.width, c.height);
   return c;
 }
 function canvasJpeg(c, maxBytes) {
@@ -25,17 +32,20 @@ function canvasJpeg(c, maxBytes) {
   }
   return c.toDataURL('image/jpeg', 0.4);
 }
+// Bitmaps are closed right away: phones run out of memory when 10+ full-size camera photos stay decoded.
 async function makeThumb(file) {
   const bmp = await loadImageBitmap(file);
-  return canvasJpeg(drawScaled(bmp, THUMB_SIDE), 190 * 1024);
+  try { return canvasJpeg(drawScaled(bmp, THUMB_SIDE), 190 * 1024); } finally { bmp.close?.(); }
 }
 async function resizePhoto(file) {
   const bmp = await loadImageBitmap(file);
-  let side = PHOTO_SIDE;
-  let full = drawScaled(bmp, side);
-  let image = canvasJpeg(full, PHOTO_LIMIT_BYTES);
-  while (image.length * 0.75 > PHOTO_LIMIT_BYTES && side > 800) { side -= 300; full = drawScaled(bmp, side); image = canvasJpeg(full, PHOTO_LIMIT_BYTES); }
-  return { image, thumb: canvasJpeg(drawScaled(bmp, THUMB_SIDE), 190 * 1024), width: full.width, height: full.height };
+  try {
+    let side = PHOTO_SIDE;
+    let full = drawScaled(bmp, side);
+    let image = canvasJpeg(full, PHOTO_LIMIT_BYTES);
+    while (image.length * 0.75 > PHOTO_LIMIT_BYTES && side > 800) { side -= 300; full = drawScaled(bmp, side); image = canvasJpeg(full, PHOTO_LIMIT_BYTES); }
+    return { image, thumb: canvasJpeg(drawScaled(bmp, THUMB_SIDE), 190 * 1024), width: full.width, height: full.height };
+  } finally { bmp.close?.(); }
 }
 
 let listingMeta = null;
@@ -114,6 +124,7 @@ function listingForm(l = {}) {
       <div class="photo-grid" id="photo-grid"></div>
       <label class="btn sm" for="photo-input">📷 Add photos</label>
       <input type="file" id="photo-input" accept="image/*" multiple class="visually-hidden">
+      <div class="hint">You can pick several photos at once — on a phone tap each photo in the gallery (Android: long-press the first one), on a computer hold <b>Ctrl</b> (⌘ on Mac) or drag photos here. Add more any time.</div>
       <div class="hint" id="photo-status"></div></div>
     <div class="field full private-box"><b>🔒 Private — never shown on the website</b></div>
     ${field('owner_name', 'Owner / landlord name', { value: l.owner_name, attrs: 'maxlength="120"' })}
@@ -179,18 +190,28 @@ function openListingModal(listing) {
           try { await saveOrder(); } catch (err) { existing.splice(0, existing.length, ...before); render(); throw err; }
         } catch (err) { toast(err.message, true); }
       });
-      $('#photo-input', form).addEventListener('change', async (e) => {
-        const files = [...e.target.files].filter((f) => f.type.startsWith('image/'));
-        e.target.value = '';
+      const addFiles = async (list) => {
+        const all = [...list];
+        const files = all.filter((f) => f.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(f.name));
+        if (files.length < all.length) toast(`${all.length - files.length} file(s) skipped — only photos can be added.`, true);
         const room = listingMeta.max_photos - total();
         if (files.length > room) toast(`Only ${listingMeta.max_photos} photos allowed — ${room > 0 ? `added the first ${room}` : 'remove some first'}.`, true);
         const add = files.slice(0, Math.max(0, room)).map((file) => ({ file, thumb: null }));
         pending.push(...add); render();
+        const failed = [];
         for (const p of add) {
-          try { p.thumb = await makeThumb(p.file); } catch { pending.splice(pending.indexOf(p), 1); toast(`Could not read ${p.file.name}`, true); }
+          try { p.thumb = await makeThumb(p.file); } catch { pending.splice(pending.indexOf(p), 1); failed.push(p.file.name); }
           render();
         }
-      });
+        if (failed.length) {
+          toast(`Could not read ${failed.join(', ')}. ${failed.some((n) => /\.hei[cf]$/i.test(n)) ? 'HEIC (iPhone) photos: share them as JPEG, or set iPhone Camera → Formats → “Most Compatible”.' : 'Please use JPEG or PNG photos.'}`, true);
+        }
+      };
+      $('#photo-input', form).addEventListener('change', (e) => { const files = [...e.target.files]; e.target.value = ''; addFiles(files); });
+      const drop = $('.listing-photos-field', form);
+      drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('drag'); });
+      drop.addEventListener('dragleave', () => drop.classList.remove('drag'));
+      drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('drag'); addFiles(e.dataTransfer.files); });
       render();
       form.uploadPending = async () => {
         const n = pending.length;
@@ -198,7 +219,14 @@ function openListingModal(listing) {
           status.textContent = `Uploading photo ${k + 1} of ${n}…`;
           const p = pending[0];
           const img = await resizePhoto(p.file);
-          const r = await api('POST', `/api/listings/${saved.id}/photos`, img);
+          let r;
+          for (let attempt = 1; ; attempt++) {
+            try { r = await api('POST', `/api/listings/${saved.id}/photos`, img); break; } catch (e) {
+              if (attempt >= 3 || (e.status && e.status < 500 && e.status !== 404 && e.status !== 408 && e.status !== 429)) throw e;
+              status.textContent = `Retrying photo ${k + 1} of ${n}…`;
+              await new Promise((res) => setTimeout(res, 700 * attempt));
+            }
+          }
           existing.push({ id: r.id, thumb_url: `/api/listings/photos/${r.id}?size=thumb` });
           pending.shift();
           render();

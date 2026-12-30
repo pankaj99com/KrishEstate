@@ -166,7 +166,9 @@ const app = express();
 app.disable('x-powered-by');
 // On Vercel every request arrives through Vercel's proxy; elsewhere only trust local reverse proxies.
 app.set('trust proxy', process.env.VERCEL ? true : 'loopback, linklocal, uniquelocal');
-app.use((_req, _res, next) => { try { db.sync(); } catch (e) { console.error('db sync failed', e.message); } next(); });
+// Saving requests always pull the latest data first: on Vercel consecutive requests (e.g. "create property" then its photo
+// uploads) can reach different server instances whose local database replicas would otherwise lag by up to 300 ms.
+app.use((req, _res, next) => { try { db.sync(req.method !== 'GET' && req.method !== 'HEAD'); } catch (e) { console.error('db sync failed', e.message); } next(); });
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
@@ -1139,7 +1141,9 @@ function listingOut(l, { admin = false } = {}) {
   return out;
 }
 function getListingOr404(id) {
-  const l = db.prepare('SELECT * FROM listings WHERE id = ?').get(Number(id));
+  const find = () => db.prepare('SELECT * FROM listings WHERE id = ?').get(Number(id));
+  let l = find();
+  if (!l) { db.sync(true); l = find(); }
   if (!l) throw new HttpError(404, 'Property not found');
   return l;
 }

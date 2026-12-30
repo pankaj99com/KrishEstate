@@ -667,3 +667,5 @@ fieldset.wipe-step[disabled] { opacity: .5; }
 .photo-grid .ph-act button { min-height: 0; padding: .1rem .35rem; font-size: .72rem; border-radius: 6px; background: rgba(255, 255, 255, .92); color: #111; border: 0; }
 .photo-grid .ph-act button.armed { background: var(--danger, #dc2626); color: #fff; }
 .private-box { margin-top: .6rem; padding-top: .7rem; border-top: 1px dashed var(--line); }
+
+.listing-photos-field.drag { outline: 2px dashed var(--brand-2); outline-offset: 4px; border-radius: 12px; background: var(--brand-soft, rgba(16, 185, 129, .06)); }
