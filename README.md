@@ -97,6 +97,21 @@ signed in; shared download links also lead to that popup. Staff logins can alway
 on the customer's lead ("Downloaded the … brochure") and counted on the project page. Files are stored in the database in 512 KB chunks (uploads/downloads are chunked/streamed so they stay
 within Vercel's request/response limits). Archived projects' brochures are not downloadable from the website.
 
+## Property listings — sale, rent & lease (admin → ☰ More → 🏷️ Listings)
+
+* Admin posts individual properties: **Land / Plot, Flat / Apartment, Villa / Independent house, Commercial, Farm land** for
+  **sale, rent or lease** — title, price (sale price / monthly rent / lease amount), deposit, negotiable, area + unit
+  (sq ft, sq yd, sq m, acre, guntha, cent), BHK, furnishing, facing, locality, available-from date, description, features,
+  status (Available / Under offer / Sold-Rented out) and a "Show on the website" switch. Each listing gets a reference (`KRE-P0001`).
+* **Up to 15 photos per property.** Pick many at once; they are resized in the browser (max 1600 px JPEG + a 480 px thumbnail)
+  before upload, so phone photos upload quickly. Reorder with ◀ ▶, ★ makes a photo the cover, 🗑 deletes (tap twice).
+* Owner / landlord name & phone, full address and internal notes are **private** — never sent to the website.
+* The website shows a **"Properties for sale, rent & lease"** section (and a *Buy / Rent* menu link) with Buy / Rent / Lease and
+  property-type filters. Tapping a property opens a photo gallery (arrows, thumbnails, keyboard ← →, swipe on phones), the
+  details and an **Enquire** button; links like `/#/listing/1` open a property directly (🔗 Share).
+* Enquiries use the normal request form (guests get a free account) and arrive as leads with the listing reference, price,
+  locality and the visit preference in the journey. Hidden, closed or deleted listings and their photos are not public.
+
 ## Look & feel
 
 Modern animated design: glass cards, animated gradient header, count-up numbers, animated charts and progress rings,

@@ -175,7 +175,7 @@ app.use((req, res, next) => {
   next();
 });
 // Brochure uploads arrive in ~512 KB pieces (base64 in JSON), so only those routes get a bigger body limit.
-const BROCHURE_UPLOAD_PATH = /^\/api\/(brochures\/\d+\/(chunk|finish)|projects\/\d+\/brochure(\/cover)?)$/;
+const BROCHURE_UPLOAD_PATH = /^\/api\/(brochures\/\d+\/(chunk|finish)|projects\/\d+\/brochure(\/cover)?|listings\/\d+\/photos)$/;
 const brochureJson = express.json({ limit: '2mb' });
 app.use((req, res, next) => (BROCHURE_UPLOAD_PATH.test(req.path) ? brochureJson(req, res, next) : next()));
 // Raw body is kept so payment-gateway / Facebook webhook signatures can be verified.
@@ -1074,6 +1074,146 @@ app.get('/api/projects/:id/brochure/download', asyncRoute(async (req, res) => {
   if (!b) throw new HttpError(404, 'This project has no brochure');
   await sendBrochureFile(res, b, p.name);
 }));
+
+// ----- Property listings (admin): land / flats / villas / commercial for sale, rent or lease, with photos -----
+const LISTING_CATEGORIES = { land: 'Land / Plot', flat: 'Flat / Apartment', villa: 'Villa / Independent house', commercial: 'Commercial (office / shop)', farm: 'Farm land' };
+const LISTING_DEALS = { sale: 'For sale', rent: 'For rent', lease: 'For lease' };
+const LISTING_STATUSES = { available: 'Available', under_offer: 'Under offer', closed: 'Sold / Rented out' };
+const AREA_UNITS = ['sq ft', 'sq yd', 'sq m', 'acre', 'guntha', 'cent'];
+const FURNISHING = ['Unfurnished', 'Semi-furnished', 'Fully furnished'];
+const LISTING_MAX_PHOTOS = 15;
+const PHOTO_MAX = 1200 * 1024;
+const THUMB_MAX = 200 * 1024;
+const listingRef = (id) => `KRE-P${String(id).padStart(4, '0')}`;
+function listingPriceLabel(l) {
+  if (!l.price) return 'Price on request';
+  const short = (n) => (n >= 1e7 ? `₹${+(n / 1e7).toFixed(2)} Cr` : n >= 1e5 ? `₹${+(n / 1e5).toFixed(2)} L` : `₹${n.toLocaleString('en-IN')}`);
+  return l.deal === 'rent' ? `${short(l.price)} / month` : l.deal === 'lease' ? `${short(l.price)} lease amount` : short(l.price);
+}
+function parseImage(v, max, label) {
+  const m = /^data:(image\/(?:jpeg|webp|png));base64,([A-Za-z0-9+/=]+)$/.exec(String(v || ''));
+  if (!m) throw bad(`${label} must be a JPEG, WebP or PNG image`);
+  const buf = Buffer.from(m[2], 'base64');
+  if (!buf.length || buf.length > max) throw bad(`${label} is too large`);
+  if (!COVER_MAGIC[m[1]].every((x, i) => buf[i] === x)) throw bad(`${label} is not a valid picture`);
+  return { mime: m[1], data: m[2] };
+}
+function parseListingBody(b, existing = {}) {
+  const pick = (k, max) => (b[k] !== undefined ? str(b[k], max) : existing[k] ?? '');
+  const num = (k) => (b[k] !== undefined ? intOrNull(b[k]) : existing[k] ?? null);
+  const l = {
+    title: pick('title', 120), category: pick('category', 20), deal: pick('deal', 10), price: num('price'), deposit: num('deposit'),
+    negotiable: b.negotiable !== undefined ? (b.negotiable === true || b.negotiable === 'on' || b.negotiable === '1' || b.negotiable === 1 ? 1 : 0) : existing.negotiable ?? 0,
+    area: num('area'), area_unit: pick('area_unit', 10) || 'sq ft', configuration: pick('configuration', 30), furnishing: pick('furnishing', 30), facing: pick('facing', 20),
+    locality: pick('locality', 120), city: pick('city', 60) || 'Bangalore', address: pick('address', 300), available_from: pick('available_from', 10),
+    description: pick('description', 3000), features: pick('features', 1000), owner_name: pick('owner_name', 120), owner_phone: pick('owner_phone', 20),
+    internal_notes: pick('internal_notes', 1000), status: pick('status', 20) || 'available',
+    published: b.published !== undefined ? (b.published === true || b.published === 'on' || b.published === '1' || b.published === 1 ? 1 : 0) : existing.published ?? 1,
+  };
+  if (l.title.length < 3) throw bad('Give the property a title (e.g. "30×40 corner plot in Devanahalli")');
+  if (!LISTING_CATEGORIES[l.category]) throw bad('Choose the property type');
+  if (!LISTING_DEALS[l.deal]) throw bad('Choose sale, rent or lease');
+  if (!LISTING_STATUSES[l.status]) throw bad('Invalid status');
+  if (!AREA_UNITS.includes(l.area_unit)) throw bad('Invalid area unit');
+  if (l.furnishing && !FURNISHING.includes(l.furnishing)) throw bad('Invalid furnishing');
+  if (l.price !== null && l.price < 0) throw bad('Price cannot be negative');
+  if (!l.locality) throw bad('Enter the locality (area) of the property');
+  if (l.available_from && !/^\d{4}-\d{2}-\d{2}$/.test(l.available_from)) throw bad('Invalid "available from" date');
+  if (l.owner_phone && !normalizeLeadPhone(l.owner_phone)) throw bad('Owner phone number looks invalid');
+  return l;
+}
+function listingPhotos(id, base) {
+  return db.prepare('SELECT id, width, height FROM listing_photos WHERE listing_id = ? ORDER BY sort, id').all(id)
+    .map((ph) => ({ id: ph.id, width: ph.width, height: ph.height, url: `${base}/${ph.id}`, thumb_url: `${base}/${ph.id}?size=thumb` }));
+}
+// Website view of a listing never includes the owner's contact or internal notes.
+function listingOut(l, { admin = false } = {}) {
+  const photos = listingPhotos(l.id, admin ? '/api/listings/photos' : '/c/listings/photos');
+  const out = {
+    id: l.id, ref: listingRef(l.id), title: l.title, category: l.category, category_label: LISTING_CATEGORIES[l.category], deal: l.deal, deal_label: LISTING_DEALS[l.deal],
+    price: l.price, price_label: listingPriceLabel(l), deposit: l.deposit, negotiable: !!l.negotiable, area: l.area, area_unit: l.area_unit,
+    configuration: l.configuration, furnishing: l.furnishing, facing: l.facing, locality: l.locality, city: l.city, available_from: l.available_from,
+    description: l.description, features: l.features, status: l.status, status_label: LISTING_STATUSES[l.status], photos, created_at: l.created_at, updated_at: l.updated_at,
+  };
+  if (admin) Object.assign(out, { address: l.address, owner_name: l.owner_name, owner_phone: l.owner_phone, internal_notes: l.internal_notes, published: !!l.published });
+  return out;
+}
+function getListingOr404(id) {
+  const l = db.prepare('SELECT * FROM listings WHERE id = ?').get(Number(id));
+  if (!l) throw new HttpError(404, 'Property not found');
+  return l;
+}
+function sendPhoto(res, row, thumb) {
+  res.setHeader('Content-Type', thumb ? 'image/jpeg' : row.mime);
+  res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+  res.end(Buffer.from(thumb ? row.thumb : row.data, 'base64'));
+}
+
+app.get('/api/listings', adminOnly, wrap(() => ({
+  listings: db.prepare('SELECT * FROM listings ORDER BY (status = \'closed\'), updated_at DESC, id DESC').all().map((l) => listingOut(l, { admin: true })),
+  meta: { categories: LISTING_CATEGORIES, deals: LISTING_DEALS, statuses: LISTING_STATUSES, area_units: AREA_UNITS, furnishing: FURNISHING, max_photos: LISTING_MAX_PHOTOS },
+})));
+app.post('/api/listings', adminOnly, wrap((req) => {
+  const l = parseListingBody(req.body || {});
+  const cols = Object.keys(l);
+  const info = db.prepare(`INSERT INTO listings (${cols.join(', ')}, created_by) VALUES (${cols.map(() => '?').join(', ')}, ?)`).run(...cols.map((c) => l[c]), req.user.id);
+  const id = Number(info.lastInsertRowid);
+  audit(req.user.id, 'listing_created', `${listingRef(id)} ${l.title}`);
+  return listingOut(getListingOr404(id), { admin: true });
+}));
+app.put('/api/listings/:id', adminOnly, wrap((req) => {
+  const existing = getListingOr404(req.params.id);
+  const l = parseListingBody(req.body || {}, existing);
+  const cols = Object.keys(l);
+  db.prepare(`UPDATE listings SET ${cols.map((c) => `${c} = ?`).join(', ')}, updated_at = datetime('now') WHERE id = ?`).run(...cols.map((c) => l[c]), existing.id);
+  audit(req.user.id, 'listing_updated', `${listingRef(existing.id)} ${l.title}`);
+  return listingOut(getListingOr404(existing.id), { admin: true });
+}));
+app.delete('/api/listings/:id', adminOnly, wrap((req) => {
+  const l = getListingOr404(req.params.id);
+  transaction(() => {
+    db.prepare('DELETE FROM listing_photos WHERE listing_id = ?').run(l.id);
+    db.prepare('DELETE FROM listings WHERE id = ?').run(l.id);
+  });
+  audit(req.user.id, 'listing_deleted', `${listingRef(l.id)} ${l.title}`);
+  return { ok: true };
+}));
+// One photo per request (resized in the browser): full image up to ~1.2 MB plus a small thumbnail.
+app.post('/api/listings/:id/photos', adminOnly, wrap((req) => {
+  const l = getListingOr404(req.params.id);
+  const b = req.body || {};
+  const count = db.prepare('SELECT COUNT(*) AS c FROM listing_photos WHERE listing_id = ?').get(l.id).c;
+  if (count >= LISTING_MAX_PHOTOS) throw bad(`A property can have at most ${LISTING_MAX_PHOTOS} photos`);
+  const img = parseImage(b.image, PHOTO_MAX, 'Photo');
+  const thumb = parseImage(b.thumb, THUMB_MAX, 'Thumbnail');
+  if (thumb.mime !== 'image/jpeg') throw bad('Thumbnail must be a JPEG');
+  const w = intOrNull(b.width); const h = intOrNull(b.height);
+  const sort = db.prepare('SELECT COALESCE(MAX(sort), -1) + 1 AS s FROM listing_photos WHERE listing_id = ?').get(l.id).s;
+  const info = db.prepare('INSERT INTO listing_photos (listing_id, sort, mime, data, thumb, width, height) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .run(l.id, sort, img.mime, img.data, thumb.data, w && w > 0 && w < 20000 ? w : null, h && h > 0 && h < 20000 ? h : null);
+  db.prepare("UPDATE listings SET updated_at = datetime('now') WHERE id = ?").run(l.id);
+  return { ok: true, id: Number(info.lastInsertRowid), count: count + 1 };
+}));
+app.put('/api/listings/:id/photos/order', adminOnly, wrap((req) => {
+  const l = getListingOr404(req.params.id);
+  const ids = (Array.isArray(req.body?.ids) ? req.body.ids : []).map(Number);
+  const current = db.prepare('SELECT id FROM listing_photos WHERE listing_id = ?').all(l.id).map((r) => r.id);
+  if (ids.length !== current.length || !current.every((id) => ids.includes(id))) throw bad('Photo list is out of date – reload and try again');
+  transaction(() => ids.forEach((id, i) => db.prepare('UPDATE listing_photos SET sort = ? WHERE id = ? AND listing_id = ?').run(i, id, l.id)));
+  return { ok: true };
+}));
+app.delete('/api/listings/:id/photos/:pid', adminOnly, wrap((req) => {
+  const l = getListingOr404(req.params.id);
+  if (!db.prepare('DELETE FROM listing_photos WHERE id = ? AND listing_id = ?').run(Number(req.params.pid), l.id).changes) throw new HttpError(404, 'Photo not found');
+  return { ok: true };
+}));
+app.get('/api/listings/photos/:pid', (req, res, next) => {
+  try {
+    const row = db.prepare('SELECT mime, data, thumb FROM listing_photos WHERE id = ?').get(Number(req.params.pid));
+    if (!row) throw new HttpError(404, 'Photo not found');
+    sendPhoto(res, row, req.query.size === 'thumb');
+  } catch (e) { next(e); }
+});
 
 // ----- Flats inventory -----
 const HOLD_HOURS = 48;
@@ -2289,6 +2429,7 @@ const PORTAL_INTEGRATION = 'Customer portal – website sign-ups';
 const REQUEST_KINDS = {
   property: 'Interested in a property', site_visit: 'Site visit request', interior: 'Interior design consultation', home_loan: 'Home loan assistance',
   legal: 'Legal & registration help', nri: 'NRI desk', management: 'Property management / rental', callback: 'Call-back request', aftercare: 'After-sales care (existing owner)', plot: 'Land / plot purchase',
+  listing: 'Property listing enquiry',
 };
 const LOOKING_FOR = { flat: 'Buy a flat / apartment', villa: 'Buy a villa / independent house', plot: 'Buy land / plot', interior: 'Interior design',
   loan: 'Home loan help', rent: 'Rent out / manage my property', exploring: 'Just exploring' };
@@ -2352,6 +2493,20 @@ app.get('/c/api/projects', wrap((_req, res) => {
     };
   });
 }));
+
+// Public property listings (published, not closed) and their photos.
+const publicListingWhere = "published = 1 AND status IN ('available','under_offer')";
+app.get('/c/api/listings', wrap((_req, res) => {
+  res.setHeader('Cache-Control', 'public, max-age=60');
+  return db.prepare(`SELECT * FROM listings WHERE ${publicListingWhere} ORDER BY (status = 'under_offer'), updated_at DESC, id DESC`).all().map((l) => listingOut(l));
+}));
+app.get('/c/listings/photos/:pid', (req, res, next) => {
+  try {
+    const row = db.prepare("SELECT ph.mime, ph.data, ph.thumb FROM listing_photos ph JOIN listings l ON l.id = ph.listing_id WHERE ph.id = ? AND l.published = 1 AND l.status IN ('available','under_offer')").get(Number(req.params.pid));
+    if (!row) throw new HttpError(404, 'Photo not found');
+    sendPhoto(res, row, req.query.size === 'thumb');
+  } catch (e) { next(e); }
+});
 
 // Public brochure cover & download (active projects only). Downloads are counted for the admin.
 function publicBrochure(id) {
@@ -2474,6 +2629,8 @@ app.post('/c/api/requests', custAuth, wrap((req) => {
   const b = req.body || {};
   if (!REQUEST_KINDS[b.kind]) throw bad('Choose what you need help with');
   const project = b.project_id ? db.prepare('SELECT id, name FROM projects WHERE id = ? AND active = 1').get(Number(b.project_id)) : null;
+  const listing = b.kind === 'listing' ? db.prepare("SELECT * FROM listings WHERE id = ? AND published = 1 AND status IN ('available','under_offer')").get(Number(b.listing_id)) : null;
+  if (b.kind === 'listing' && !listing) throw bad('This property is no longer available. Please ask your advisor about similar options.');
   let when = '';
   if (b.kind === 'site_visit') {
     if (!b.visit_date) throw bad('Choose a date for your site visit');
@@ -2494,15 +2651,21 @@ app.post('/c/api/requests', custAuth, wrap((req) => {
     if (location.length < 2) throw bad('Tell us which area you would like the plot in');
     svcParts = [`in ${location}`, b.plot_size && `size ${str(b.plot_size, 40)}`, b.purpose && `for ${str(b.purpose, 40)}`, b.budget && `budget ${str(b.budget, 40)}`].filter(Boolean);
   }
-  const parts = ['interior', 'plot'].includes(b.kind) ? [REQUEST_KINDS[b.kind], ...svcParts]
+  if (listing) {
+    svcParts = [`${listingRef(listing.id)} ${listing.title}`, `${LISTING_DEALS[listing.deal]} · ${LISTING_CATEGORIES[listing.category]}`, listingPriceLabel(listing),
+      `${listing.locality}${listing.city ? `, ${listing.city}` : ''}`, b.visit_pref && str(b.visit_pref, 40)].filter(Boolean);
+  }
+  const parts = ['interior', 'plot', 'listing'].includes(b.kind) ? [REQUEST_KINDS[b.kind], ...svcParts]
     : [REQUEST_KINDS[b.kind], project && project.name, b.configuration && str(b.configuration, 30), when && `visit ${when}`, b.budget && `budget ${str(b.budget, 40)}`, b.area && `${str(b.area, 20)} sq ft`].filter(Boolean);
   const details = `${parts.slice(1).join(' · ')}${b.message ? `${parts.length > 1 ? ' — ' : ''}${str(b.message, 600)}` : ''}`;
   // Interior answers (budget, home type) describe the décor job, so they are kept in the note rather than the lead's property fields.
+  const listingCfg = listing && ({ land: 'Plot / Land', farm: 'Plot / Land', villa: 'Villa / Row House', flat: listing.configuration }[listing.category] || '');
   const leadFields = b.kind === 'interior' ? {}
+    : listing ? (listing.deal === 'sale' ? { configuration: str(listingCfg, 30), budget: listing.price ? String(listing.price) : '' } : { configuration: str(listingCfg, 30) })
     : b.kind === 'plot' ? { configuration: str(`Plot / land${b.plot_size ? ` – ${b.plot_size}` : ''}`, 30), budget: str(b.budget, 40) }
       : { project: project?.name || '', configuration: str(b.configuration, 30), budget: str(b.budget, 40) };
   const lead = customerToLead(c, { ...leadFields,
-    message: `🌐 ${parts.join(' · ')}${b.message ? ` — "${str(b.message, 600)}"` : ''}`, campaign: REQUEST_KINDS[b.kind] });
+    message: `🌐 ${parts.join(' · ')}${b.message ? ` — "${str(b.message, 600)}"` : ''}`, campaign: listing ? `Listing ${listingRef(listing.id)} – ${LISTING_DEALS[listing.deal]}` : REQUEST_KINDS[b.kind] });
   if (b.kind === 'site_visit' && lead.status === 'open') {
     const visit = new Date(`${b.visit_date}T${b.visit_slot === 'Evening' ? '17' : b.visit_slot === 'Afternoon' ? '14' : '11'}:00:00+05:30`);
     db.prepare('UPDATE leads SET next_follow_up = ? WHERE id = ?').run(visit.toISOString().replace('T', ' ').slice(0, 19), lead.id);

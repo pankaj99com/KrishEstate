@@ -307,6 +307,48 @@ CREATE TABLE IF NOT EXISTS brochure_chunks (
   data TEXT NOT NULL,
   PRIMARY KEY (brochure_id, seq)
 );
+
+-- Individual property postings (land, flats, villas, commercial) for sale, rent or lease, each with a photo gallery.
+CREATE TABLE IF NOT EXISTS listings (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL,
+  category TEXT NOT NULL,
+  deal TEXT NOT NULL CHECK (deal IN ('sale','rent','lease')),
+  price INTEGER,
+  deposit INTEGER,
+  negotiable INTEGER NOT NULL DEFAULT 0,
+  area INTEGER,
+  area_unit TEXT NOT NULL DEFAULT 'sq ft',
+  configuration TEXT NOT NULL DEFAULT '',
+  furnishing TEXT NOT NULL DEFAULT '',
+  facing TEXT NOT NULL DEFAULT '',
+  locality TEXT NOT NULL DEFAULT '',
+  city TEXT NOT NULL DEFAULT 'Bangalore',
+  address TEXT NOT NULL DEFAULT '',
+  available_from TEXT NOT NULL DEFAULT '',
+  description TEXT NOT NULL DEFAULT '',
+  features TEXT NOT NULL DEFAULT '',
+  owner_name TEXT NOT NULL DEFAULT '',
+  owner_phone TEXT NOT NULL DEFAULT '',
+  internal_notes TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'available' CHECK (status IN ('available','under_offer','closed')),
+  published INTEGER NOT NULL DEFAULT 1,
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS listing_photos (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  listing_id INTEGER NOT NULL,
+  sort INTEGER NOT NULL DEFAULT 0,
+  mime TEXT NOT NULL,
+  data TEXT NOT NULL,
+  thumb TEXT NOT NULL,
+  width INTEGER,
+  height INTEGER,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS ix_listing_photos ON listing_photos(listing_id, sort);
 `);
 
 // Columns added after the first release.

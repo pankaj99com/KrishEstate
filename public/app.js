@@ -400,7 +400,7 @@ const NAV = {
   admin: [['#/dashboard', '📊', 'Dashboard'], ['#/leads', '👥', 'Leads'], ['#/flats', '🏢', 'Flats'], ['#/calls', '📞', 'Calls'], ['#/more', '☰', 'More']],
 };
 const EXTRA_NAV = {
-  admin: [['#/projects', '🏗️', 'Projects'], ['#/team', '🧑‍💼', 'Team'], ['#/payments', '💳', 'Payments'], ['#/integrations', '🔌', 'Integrations'], ['#/activity', '🕒', 'Activity'], ['#/testimonials', '⭐', 'Testimonials'], ['#/settings', '⚙️', 'Settings'], ['#/profile', '👤', 'Profile'], ['/', '🌐', 'Website']],
+  admin: [['#/projects', '🏗️', 'Projects'], ['#/listings', '🏷️', 'Listings'], ['#/team', '🧑‍💼', 'Team'], ['#/payments', '💳', 'Payments'], ['#/integrations', '🔌', 'Integrations'], ['#/activity', '🕒', 'Activity'], ['#/testimonials', '⭐', 'Testimonials'], ['#/settings', '⚙️', 'Settings'], ['#/profile', '👤', 'Profile'], ['/', '🌐', 'Website']],
   sales: [['#/payments', '💳', 'Payments'], ['#/profile', '👤', 'Profile'], ['/', '🌐', 'Website']],
 };
 
@@ -473,6 +473,7 @@ async function router() {
     else if (p0 === 'more') viewMore(view);
     else if (p0 === 'projects' && p1 && isAdmin) await viewProject(view, p1);
     else if (p0 === 'projects' && isAdmin) await viewProjects(view);
+    else if (p0 === 'listings' && isAdmin) await viewListings(view);
     else if (p0 === 'team' && isAdmin) await viewTeam(view);
     else if (p0 === 'activity' && isAdmin) await viewActivity(view);
     else if (p0 === 'testimonials' && isAdmin) await viewTestimonials(view);

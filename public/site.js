@@ -15,6 +15,7 @@ const KIND = {
   management: ['Property management', 'Tenant search, rent collection and maintenance.'], callback: ['Request a call back', 'Leave a note – your advisor will call you shortly.'],
   plot: ['Land / plot purchase', 'Tell us the area, size and budget – we shortlist plots and check the title and approvals with you before you buy.'],
   aftercare: ['Owner care request', 'Already own a Krish home? Tell us what you need – repairs, rental, resale or renovation.'],
+  listing: ['Enquire about this property', 'Your advisor will call you with the details, answer your questions and arrange a visit.'],
 };
 const CONFIGS = ['1 BHK', '2 BHK', '2.5 BHK', '3 BHK', '3.5 BHK', '4 BHK', 'Penthouse', 'Villa / Row House'];
 const BUDGETS = ['Under ₹75 L', '₹75 L – 1 Cr', '₹1 – 1.5 Cr', '₹1.5 – 2.5 Cr', 'Above ₹2.5 Cr'];
@@ -172,6 +173,90 @@ function toggleSave(id) {
   if (!$('#account').classList.contains('hidden')) renderAccount();
 }
 
+// ---------------- property listings (sale / rent / lease) ----------------
+const PL_DEALS = { sale: 'Buy', rent: 'Rent', lease: 'Lease' };
+const plArea = (l) => (l.area ? `${Number(l.area).toLocaleString('en-IN')} ${l.area_unit}` : '');
+const plShort = (n) => (n >= 1e7 ? `₹${+(n / 1e7).toFixed(2)} Cr` : n >= 1e5 ? `₹${+(n / 1e5).toFixed(2)} L` : `₹${Number(n).toLocaleString('en-IN')}`);
+async function loadListings() {
+  try { S.listings = await api('GET', '/c/api/listings'); } catch { S.listings = []; }
+  S.lf = S.lf || { deal: '', cat: '' };
+  const has = S.listings.length > 0;
+  $('#listings').classList.toggle('hidden', !has);
+  $('#navListings')?.classList.toggle('hidden', !has);
+  renderListings();
+}
+function renderListings() {
+  const grid = $('#listGrid'); if (!grid) return;
+  const deals = Object.keys(PL_DEALS).filter((d) => S.listings.some((l) => l.deal === d));
+  const cats = [...new Map(S.listings.filter((l) => !S.lf.deal || l.deal === S.lf.deal).map((l) => [l.category, l.category_label])).entries()];
+  if (S.lf.cat && !cats.some(([c]) => c === S.lf.cat)) S.lf.cat = '';
+  $('#listFilter').innerHTML = [['', 'All'], ...deals.map((d) => [d, PL_DEALS[d]])].map(([d, t]) => `<button type="button" class="${S.lf.deal === d ? 'on' : ''}" data-ldeal="${d}">${esc(t)}</button>`).join('')
+    + (cats.length > 1 ? `<span class="pl-sep"></span>${[['', 'Any type'], ...cats].map(([c, t]) => `<button type="button" class="${S.lf.cat === c ? 'on' : ''}" data-lcat="${esc(c)}">${esc(t)}</button>`).join('')}` : '');
+  const list = S.listings.filter((l) => (!S.lf.deal || l.deal === S.lf.deal) && (!S.lf.cat || l.category === S.lf.cat));
+  grid.innerHTML = list.length ? list.map((l) => {
+    const cover = l.photos[0];
+    return `<article class="pl-card reveal" data-listing="${l.id}" tabindex="0" role="button" aria-label="${esc(l.title)} – see photos and details">
+      <div class="pl-photo">${cover ? `<img src="${esc(cover.thumb_url)}" alt="${esc(l.title)}" loading="lazy">` : '<span aria-hidden="true">🏡</span>'}
+        <span class="pl-deal ${l.deal}">${esc(l.deal_label)}</span>${l.photos.length ? `<span class="pl-count">📷 ${l.photos.length}</span>` : ''}
+        ${l.status === 'under_offer' ? '<span class="pl-offer">Under offer</span>' : ''}</div>
+      <div class="pl-body"><div class="pl-price">${esc(l.price_label)}${l.negotiable ? ' <small>· negotiable</small>' : ''}</div>
+        <h3>${esc(l.title)}</h3>
+        <div class="loc">📍 ${esc(l.locality)}${l.city ? `, ${esc(l.city)}` : ''}</div>
+        <div class="cfgs">${[l.category_label, plArea(l), l.configuration, l.furnishing].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join('')}</div></div></article>`;
+  }).join('') : '<p class="empty">No properties match this filter right now — <a href="#" data-need="callback">ask your advisor</a>.</p>';
+  observe(grid);
+}
+function openListing(id) {
+  const l = S.listings.find((x) => x.id === Number(id));
+  if (!l) { toast('This property is no longer available.', true); return; }
+  const facts = [['Price', `${l.price_label}${l.negotiable ? ' (negotiable)' : ''}`], l.deposit ? ['Deposit', plShort(l.deposit)] : null, ['Type', l.category_label], plArea(l) ? ['Area', plArea(l)] : null,
+    l.configuration ? ['Configuration', l.configuration] : null, l.furnishing ? ['Furnishing', l.furnishing] : null, l.facing ? ['Facing', l.facing] : null,
+    l.available_from ? ['Available from', new Date(`${l.available_from}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })] : null, ['Reference', l.ref]].filter(Boolean);
+  const many = l.photos.length > 1;
+  const sheet = openModal(`<div class="pl-gal${l.photos.length ? '' : ' empty'}">
+      ${l.photos.length ? `<div class="pl-main"><img id="plMain" alt="${esc(l.title)} – photo 1">
+        ${many ? '<button type="button" class="pl-nav prev" aria-label="Previous photo">‹</button><button type="button" class="pl-nav next" aria-label="Next photo">›</button>' : ''}
+        <span class="pl-counter" id="plCounter"></span></div>
+      ${many ? `<div class="pl-strip">${l.photos.map((p, i) => `<button type="button" data-ph="${i}" aria-label="Photo ${i + 1}"><img src="${esc(p.thumb_url)}" alt="" loading="lazy"></button>`).join('')}</div>` : ''}` : '<div class="pl-nophoto">📷 Photos coming soon</div>'}</div>
+    <div class="pd-body"><div><span class="chip ${l.status === 'available' ? 'live' : ''}">${esc(l.deal_label)} · ${esc(l.status_label)}</span>
+        <h2 id="modalTitle">${esc(l.title)}</h2><div class="muted">📍 ${esc(l.locality)}${l.city ? `, ${esc(l.city)}` : ''}</div></div>
+      <div class="facts">${facts.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>
+      ${l.description ? `<p class="pl-desc">${esc(l.description)}</p>` : ''}
+      ${l.features ? `<div><h3>Features</h3><div class="amen">${l.features.split(',').map((a) => a.trim()).filter(Boolean).map((a) => `<span>${esc(a)}</span>`).join('')}</div></div>` : ''}
+      <div class="pd-actions"><button class="btn gold" type="button" data-need="listing" data-project="${l.id}">${l.deal === 'sale' ? 'I’m interested – call me' : 'Enquire / book a visit'}</button>
+        <button class="btn soft" type="button" id="plShare">🔗 Share</button></div></div>`, { wide: true });
+  history.replaceState(null, '', `#/listing/${l.id}`);
+  const clearHash = () => { if (location.hash.startsWith('#/listing/')) history.replaceState(null, '', '#/'); };
+  $('#modal').addEventListener('click', function onClose(e) { if (e.target.closest('[data-close]') || e.target === this) { clearHash(); this.removeEventListener('click', onClose); } });
+  $('#plShare', sheet).addEventListener('click', async () => {
+    const url = `${location.origin}/#/listing/${l.id}`;
+    try { if (navigator.share) await navigator.share({ title: l.title, text: `${l.title} – ${l.price_label}`, url }); else { await navigator.clipboard.writeText(url); toast('Link copied 🔗'); } } catch { /* cancelled */ }
+  });
+  if (!l.photos.length) return;
+  let idx = 0;
+  const main = $('#plMain', sheet);
+  const show = (i) => {
+    idx = (i + l.photos.length) % l.photos.length;
+    main.src = l.photos[idx].url; main.alt = `${l.title} – photo ${idx + 1}`;
+    $('#plCounter', sheet).textContent = `${idx + 1} / ${l.photos.length}`;
+    $$('.pl-strip button', sheet).forEach((b, k) => b.classList.toggle('on', k === idx));
+    $('.pl-strip button.on', sheet)?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: reduce ? 'auto' : 'smooth' });
+    const next = l.photos[(idx + 1) % l.photos.length]; if (next) new Image().src = next.url;
+  };
+  $('.pl-nav.prev', sheet)?.addEventListener('click', () => show(idx - 1));
+  $('.pl-nav.next', sheet)?.addEventListener('click', () => show(idx + 1));
+  $$('.pl-strip button', sheet).forEach((b) => b.addEventListener('click', () => show(Number(b.dataset.ph))));
+  const onKey = (e) => {
+    if ($('#modal').classList.contains('hidden') || !document.body.contains(main)) { removeEventListener('keydown', onKey); return; }
+    if (e.key === 'ArrowLeft') show(idx - 1); if (e.key === 'ArrowRight') show(idx + 1);
+  };
+  addEventListener('keydown', onKey);
+  let x0 = null;
+  main.parentElement.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; }, { passive: true });
+  main.parentElement.addEventListener('touchend', (e) => { if (x0 === null) return; const dx = e.changedTouches[0].clientX - x0; if (Math.abs(dx) > 40) show(idx + (dx < 0 ? 1 : -1)); x0 = null; });
+  show(0);
+}
+
 // ---------------- modal ----------------
 function openModal(html, { wide = false } = {}) {
   const m = $('#modal'); const sheet = $('#sheet');
@@ -281,8 +366,13 @@ function need(kind, projectId, note = '') {
   const [title, sub] = KIND[kind];
   const today = new Date(Date.now() + 86400e3).toISOString().slice(0, 10);
   const pj = S.projects.map((p) => `<option value="${p.id}"${Number(projectId) === p.id ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
+  // For listing enquiries the second argument is the listing id, not a project.
+  const listing = kind === 'listing' ? S.listings?.find((x) => x.id === Number(projectId)) : null;
+  if (kind === 'listing' && !listing) { toast('This property is no longer available.', true); return; }
   const sheet = openModal(`<h2 id="modalTitle">${esc(title)}</h2><p class="muted small">${esc(sub)}</p><form class="form" id="reqForm" novalidate>
-    ${kind !== 'interior' && (['property', 'site_visit', 'aftercare'].includes(kind) || projectId) ? field('project_id', 'Project', `<select name="project_id"><option value="">Any project</option>${pj}</select>`) : ''}
+    ${listing ? `<div class="pl-req">${listing.photos[0] ? `<img src="${esc(listing.photos[0].thumb_url)}" alt="">` : ''}<div><b>${esc(listing.title)}</b><br><span class="small muted">${esc(listing.ref)} · ${esc(listing.price_label)} · ${esc(listing.locality)}</span></div></div>
+      ${field('visit_pref', 'What would you like?', `<select name="visit_pref">${opts(['Call me with details', 'Visit this week', 'Visit on the weekend', 'Send more photos on WhatsApp'], 'Call me with details', 'Select…')}</select>`)}` : ''}
+    ${kind !== 'interior' && kind !== 'listing' && (['property', 'site_visit', 'aftercare'].includes(kind) || projectId) ? field('project_id', 'Project', `<select name="project_id"><option value="">Any project</option>${pj}</select>`) : ''}
     ${['property', 'site_visit', 'home_loan'].includes(kind) ? field('configuration', 'Home type', `<select name="configuration">${opts(HOME_TYPES)}</select>`) : ''}
     ${kind === 'site_visit' ? `<div class="two">${field('visit_date', 'Preferred date', `<input type="date" name="visit_date" min="${today}" value="${today}" required>`)}${field('visit_slot', 'Time', '<select name="visit_slot"><option>Morning</option><option>Afternoon</option><option>Evening</option></select>')}</div>` : ''}
     ${kind === 'interior' ? interiorFields(projectId) : ''}
@@ -317,11 +407,13 @@ function need(kind, projectId, note = '') {
     }
     if (kind === 'plot' && !String(f.location || '').trim()) { formError(e.target, 'Tell us which area you would like the plot in.'); btn.disabled = false; $('input[name=location]', e.target).focus(); return; }
     const { name, phone, email, password, consent, ...rest } = f;
-    const payload = { ...rest, kind, project_id: f.project_id || projectId || undefined };
+    const payload = listing ? { ...rest, kind, listing_id: listing.id } : { ...rest, kind, project_id: f.project_id || projectId || undefined };
     try {
       if (guest) {
         try {
-          await api('POST', '/c/api/signup', { name, phone, email, password, consent: !!consent, looking_for: { interior: 'interior', plot: 'plot', property: 'flat', site_visit: 'flat', home_loan: 'loan', management: 'rent' }[kind] || '' });
+          const lookingFor = listing ? (listing.deal !== 'sale' ? '' : ['land', 'farm'].includes(listing.category) ? 'plot' : listing.category === 'villa' ? 'villa' : listing.category === 'flat' ? 'flat' : 'exploring')
+            : { interior: 'interior', plot: 'plot', property: 'flat', site_visit: 'flat', home_loan: 'loan', management: 'rent' }[kind] || '';
+          await api('POST', '/c/api/signup', { name, phone, email, password, consent: !!consent, looking_for: lookingFor });
         } catch (err) {
           if (err.status === 409) { S.pending = { draft: payload }; formError(e.target, err.message); setTimeout(() => openAuth('signin', 'This number already has an account – sign in and we’ll send your request straight away.'), 1400); return; }
           throw err;
@@ -401,6 +493,8 @@ function downloadBrochure(id) {
 function route() {
   const bro = /^#\/brochure\/(\d+)$/.exec(location.hash);
   if (bro) { history.replaceState(null, '', '#/'); downloadBrochure(bro[1]); }
+  const lst = /^#\/listing\/(\d+)$/.exec(location.hash);
+  if (lst) openListing(lst[1]);
   const acc = location.hash === '#/account';
   if (acc && !S.me) { location.hash = '#/'; openAuth('signin', 'Sign in to see your home journey.'); return; }
   $('#landing').classList.toggle('hidden', acc);
@@ -410,10 +504,13 @@ function route() {
 }
 addEventListener('hashchange', route);
 document.addEventListener('click', (e) => {
-  const t = e.target.closest('[data-scroll],[data-need],[data-need-guest],[data-auth],[data-open],[data-save],[data-cfg],[data-brochure]');
+  const t = e.target.closest('[data-scroll],[data-need],[data-need-guest],[data-auth],[data-open],[data-save],[data-cfg],[data-brochure],[data-ldeal],[data-lcat],[data-listing]');
   if (!t) return;
   if (t.dataset.save) { e.preventDefault(); e.stopPropagation(); toggleSave(t.dataset.save); return; }
   if (t.dataset.brochure) { e.preventDefault(); e.stopPropagation(); downloadBrochure(t.dataset.brochure); return; }
+  if (t.dataset.ldeal !== undefined) { S.lf.deal = t.dataset.ldeal; renderListings(); return; }
+  if (t.dataset.lcat !== undefined) { S.lf.cat = t.dataset.lcat; renderListings(); return; }
+  if (t.dataset.listing) { openListing(t.dataset.listing); return; }
   e.preventDefault();
   if (t.dataset.scroll !== undefined) {
     const id = t.getAttribute('href');
@@ -512,4 +609,5 @@ renderGallery(); initEmi(); initStories();
 observe();
 // An old staff-app service worker (from before the staff portal moved to /staff/) must not control the public site.
 if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistrations().then((rs) => rs.filter((r) => new URL(r.scope).pathname === '/').forEach((r) => r.unregister())).catch(() => {});
-Promise.all([loadProjects(), loadMe(), loadStories()]).then(route);
+Promise.all([loadProjects(), loadListings(), loadMe(), loadStories()]).then(route);
+document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches?.('.pl-card')) openListing(e.target.dataset.listing); });
