@@ -631,3 +631,10 @@ pre.code { background: #0f172a; color: #e2e8f0; border-radius: 12px; padding: .8
 .bro-progress { height: 8px; border-radius: 999px; background: var(--line); overflow: hidden; }
 .bro-progress i { display: block; height: 100%; width: 0; background: var(--grad, var(--accent)); transition: width .25s; }
 .bro-row { display: flex; gap: 1rem; align-items: center; }
+
+/* Delete all sales data */
+.danger-zone { border: 1.5px solid var(--danger-soft, rgba(220, 38, 38, .25)); }
+.danger-zone h2 { color: var(--danger, #dc2626); }
+.wipe-step { border: 1px dashed var(--line); border-radius: 14px; padding: .8rem .9rem; margin: .8rem 0 0; display: block; min-width: 0; }
+.wipe-step p { margin: .3rem 0 .6rem; }
+fieldset.wipe-step[disabled] { opacity: .5; }

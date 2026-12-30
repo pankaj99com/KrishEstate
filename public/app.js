@@ -2053,7 +2053,12 @@ async function viewSettings(view) {
       <div class="btn-row">${state.projects.map((p) => `<a class="btn sm" href="#/projects/${p.id}">${projectLogo(p, 20)} ${esc(p.name)}</a>`).join('') || '<span class="muted small">No projects yet.</span>'}</div></div>
     <div class="card"><div class="card-title"><h2>🎨 Appearance</h2></div><p class="small">Use the 🌙 / ☀️ button in the top bar to switch between light and dark mode on each device.</p></div>
     <div class="card"><div class="card-title"><h2>📱 Install on your phone</h2></div>
-      <p class="small">Open this site in <b>Chrome (Android)</b> → menu ⋮ → <b>Add to Home screen / Install app</b>. On <b>iPhone (Safari)</b> → Share → <b>Add to Home Screen</b>. It opens full-screen like an app.</p></div>`;
+      <p class="small">Open this site in <b>Chrome (Android)</b> → menu ⋮ → <b>Add to Home screen / Install app</b>. On <b>iPhone (Safari)</b> → Share → <b>Add to Home Screen</b>. It opens full-screen like an app.</p></div>
+    <div class="card danger-zone"><div class="card-title"><h2>⚠️ Danger zone</h2></div>
+      <p class="small">Start fresh: permanently delete all <b>sales team data</b> — leads and their journey, calls, payments, integration lead logs and flat holds / bookings.
+        Projects, flats, brochures, your team, integrations, settings, website accounts and testimonials are kept. A CSV backup must be downloaded first.</p>
+      <button type="button" class="danger" id="wipe-sales">🧹 Delete all sales data…</button></div>`;
+  $('#wipe-sales').addEventListener('click', () => openWipeSalesModal().catch((e) => toast(e.message, true)));
   $('#settings-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = formData(e.target);
@@ -2062,6 +2067,56 @@ async function viewSettings(view) {
       state.meta = await api('GET', '/api/meta');
       toast('Settings saved');
     } catch (err) { const b = $('.error-box', e.target); b.textContent = err.message; b.classList.remove('hidden'); }
+  });
+}
+
+// ================= Delete all sales data (admin) =================
+async function openWipeSalesModal() {
+  const { counts, valid_minutes: validMin } = await api('GET', '/api/admin/sales-data/summary');
+  const rows = [['Leads (customers in the pipeline)', counts.leads], ['Journey entries (activities, follow-ups, stage moves)', counts.activities],
+    ['Calls', counts.calls], ['Payments & payment links', counts.payments], ['Integration lead logs', counts.lead_logs], ['Flats on hold / booked (set back to available)', counts.flats_held_or_booked]];
+  let token = null;
+  openModal({
+    title: '🧹 Delete all sales data', submitLabel: 'Delete everything permanently', submitClass: 'danger',
+    body: `<p class="small">This permanently deletes:</p>
+      <div class="details">${rows.map(([k, v]) => `<div><span class="k">${esc(k)}</span><span class="v">${v}</span></div>`).join('')}</div>
+      <p class="small muted">Kept: projects, flats, brochures, team logins, integrations, settings, website customer accounts and testimonials.</p>
+      <div class="wipe-step"><b>Step 1 — download the backup (required)</b>
+        <p class="small">A ZIP with one CSV file per type of data (opens in Excel / Google Sheets). Keep it safe — it is the only copy after deleting.</p>
+        <button type="button" class="primary" id="wipe-export">⬇️ Download CSV backup</button> <span class="small" id="wipe-export-status"></span></div>
+      <fieldset class="wipe-step" id="wipe-confirm" disabled><b>Step 2 — confirm</b>
+        ${field('confirm', 'Type DELETE to confirm', { required: true, attrs: 'autocomplete="off" placeholder="DELETE"' })}
+        ${field('password', 'Your admin password', { type: 'password', required: true, attrs: 'autocomplete="current-password"' })}</fieldset>`,
+    onOpen: (form) => {
+      const submit = $('button[type=submit]', form);
+      submit.disabled = true;
+      const status = $('#wipe-export-status', form);
+      $('#wipe-export', form).addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        btn.disabled = true; status.textContent = 'Preparing backup…';
+        try {
+          const res = await fetch('/api/admin/sales-data/export', { credentials: 'same-origin' });
+          if (!res.ok) { let msg = `Backup failed (${res.status})`; try { msg = (await res.json()).error || msg; } catch { /* not JSON */ } throw new Error(msg); }
+          const blob = await res.blob();
+          const name = (/filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') || '') || [])[1] || 'krish-sales-data-backup.zip';
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 60000);
+          token = res.headers.get('X-Export-Token');
+          status.textContent = `✅ Saved ${name} (${fmtBytes(blob.size)}). You have ${validMin} minutes to delete.`;
+          $('#wipe-confirm', form).disabled = false;
+          submit.disabled = false;
+          $('[name=confirm]', form).focus();
+        } catch (err) { status.textContent = `❌ ${err.message}`; } finally { btn.disabled = false; btn.textContent = token ? '⬇️ Download again' : '⬇️ Download CSV backup'; }
+      });
+    },
+    onSubmit: async (f) => {
+      if (!token) throw new Error('Download the CSV backup first');
+      if (f.confirm !== 'DELETE') throw new Error('Type DELETE (in capital letters) to confirm');
+      const r = await api('POST', '/api/admin/sales-data/wipe', { export_token: token, confirm: f.confirm, password: f.password });
+      toast(`All sales data deleted (${r.deleted.leads} leads). The app is clean.`);
+      location.hash = '#/dashboard';
+    },
   });
 }
 

@@ -274,6 +274,139 @@ app.put('/api/settings', adminOnly, wrap((req) => {
   return { ok: true };
 }));
 
+// ----- Delete all sales data (admin) -----
+// Removes the sales team's working data (leads + journey, calls, payments, lead logs, flat holds/bookings) but keeps
+// projects, flats, brochures, users, integrations, settings, website accounts and testimonials.
+// A CSV backup must be downloaded first: the wipe needs the token of a fresh, complete export taken of the same data.
+const SALES_TABLES = ['leads', 'activities', 'calls', 'payments', 'integration_events'];
+const EXPORT_VALID_MIN = 30;
+function salesDataSignature() {
+  const parts = SALES_TABLES.map((t) => { const r = db.prepare(`SELECT COUNT(*) AS c, COALESCE(MAX(id), 0) AS m FROM ${t}`).get(); return `${t}:${r.c}:${r.m}`; });
+  const u = db.prepare("SELECT COUNT(*) AS c, COALESCE(SUM(id), 0) AS s FROM units WHERE status IN ('hold','booked') OR quoted_price IS NOT NULL").get();
+  return [...parts, `units:${u.c}:${u.s}`].join('|');
+}
+function salesDataCounts() {
+  const n = (sql) => db.prepare(sql).get().c;
+  return {
+    leads: n('SELECT COUNT(*) AS c FROM leads'), activities: n('SELECT COUNT(*) AS c FROM activities'), calls: n('SELECT COUNT(*) AS c FROM calls'),
+    payments: n('SELECT COUNT(*) AS c FROM payments'), lead_logs: n('SELECT COUNT(*) AS c FROM integration_events'),
+    flats_held_or_booked: n("SELECT COUNT(*) AS c FROM units WHERE status IN ('hold','booked')"),
+  };
+}
+function toCsv(rows, fallbackCols = []) {
+  const cols = rows.length ? Object.keys(rows[0]) : fallbackCols;
+  return `\uFEFF${[cols.join(','), ...rows.map((r) => cols.map((c) => csvCell(r[c])).join(','))].join('\r\n')}`;
+}
+const CRC_TABLE = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+const crc32 = (buf) => { let c = 0xffffffff; for (const b of buf) c = CRC_TABLE[(c ^ b) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+// Streams a ZIP (one deflated CSV per entry) so large exports stay within hosting response limits.
+function writeZip(res, files) {
+  const zlib = require('zlib');
+  const central = [];
+  let offset = 0;
+  const now = new Date();
+  const dosTime = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
+  const dosDate = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+  for (const f of files) {
+    const name = Buffer.from(f.name, 'utf8');
+    const raw = Buffer.from(f.data, 'utf8');
+    const comp = zlib.deflateRawSync(raw);
+    const crc = crc32(raw);
+    const head = Buffer.alloc(30);
+    head.writeUInt32LE(0x04034b50, 0); head.writeUInt16LE(20, 4); head.writeUInt16LE(0x0800, 6); head.writeUInt16LE(8, 8);
+    head.writeUInt16LE(dosTime, 10); head.writeUInt16LE(dosDate, 12); head.writeUInt32LE(crc, 14);
+    head.writeUInt32LE(comp.length, 18); head.writeUInt32LE(raw.length, 22); head.writeUInt16LE(name.length, 26); head.writeUInt16LE(0, 28);
+    res.write(Buffer.concat([head, name, comp]));
+    const cd = Buffer.alloc(46);
+    cd.writeUInt32LE(0x02014b50, 0); cd.writeUInt16LE(20, 4); cd.writeUInt16LE(20, 6); cd.writeUInt16LE(0x0800, 8); cd.writeUInt16LE(8, 10);
+    cd.writeUInt16LE(dosTime, 12); cd.writeUInt16LE(dosDate, 14); cd.writeUInt32LE(crc, 16); cd.writeUInt32LE(comp.length, 20);
+    cd.writeUInt32LE(raw.length, 24); cd.writeUInt16LE(name.length, 28); cd.writeUInt32LE(offset, 42);
+    central.push(Buffer.concat([cd, name]));
+    offset += 30 + name.length + comp.length;
+  }
+  const cdBuf = Buffer.concat(central);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(files.length, 8); end.writeUInt16LE(files.length, 10);
+  end.writeUInt32LE(cdBuf.length, 12); end.writeUInt32LE(offset, 16);
+  res.end(Buffer.concat([cdBuf, end]));
+}
+
+app.get('/api/admin/sales-data/summary', adminOnly, wrap(() => ({ counts: salesDataCounts(), valid_minutes: EXPORT_VALID_MIN })));
+
+app.get('/api/admin/sales-data/export', adminOnly, (req, res, next) => {
+  try {
+    releaseExpiredHolds();
+    const signature = salesDataSignature();
+    const leadCols = db.prepare('PRAGMA table_info(leads)').all().map((c) => c.name);
+    const files = [
+      { name: 'leads.csv', data: toCsv(db.prepare(`${LEAD_SELECT} ORDER BY l.id`).all(), leadCols) },
+      { name: 'lead_journey_activities.csv', data: toCsv(db.prepare(`SELECT a.id, a.lead_id, l.full_name AS lead_name, l.phone AS lead_phone, a.type, a.from_stage, a.to_stage, a.note,
+          TRIM(u.first_name || ' ' || u.last_name) AS by_user, a.created_at FROM activities a LEFT JOIN leads l ON l.id = a.lead_id LEFT JOIN users u ON u.id = a.user_id ORDER BY a.id`).all(),
+        ['id', 'lead_id', 'lead_name', 'lead_phone', 'type', 'from_stage', 'to_stage', 'note', 'by_user', 'created_at']) },
+      { name: 'calls.csv', data: toCsv(db.prepare(`SELECT c.id, c.lead_id, l.full_name AS lead_name, TRIM(u.first_name || ' ' || u.last_name) AS sales_person, c.direction, c.customer_number,
+          c.agent_number, c.tracking_number, c.status, c.duration_sec, c.recording_url, c.provider, c.provider_call_id, c.notes, c.started_at, c.created_at
+          FROM calls c LEFT JOIN leads l ON l.id = c.lead_id LEFT JOIN users u ON u.id = c.user_id ORDER BY c.id`).all(),
+        ['id', 'lead_id', 'lead_name', 'sales_person', 'direction', 'customer_number', 'status', 'duration_sec', 'started_at']) },
+      { name: 'payments.csv', data: toCsv(db.prepare(`SELECT pm.id, pm.lead_id, l.full_name AS lead_name, pr.name AS project, un.tower, un.unit_no, pm.purpose, pm.amount, pm.currency, pm.status,
+          pm.provider, pm.provider_order_id, pm.provider_payment_id, pm.method, pm.payer_name, pm.payer_phone, pm.payer_email, pm.note,
+          TRIM(u.first_name || ' ' || u.last_name) AS requested_by, pm.created_at, pm.paid_at
+          FROM payments pm LEFT JOIN leads l ON l.id = pm.lead_id LEFT JOIN units un ON un.id = pm.unit_id LEFT JOIN projects pr ON pr.id = un.project_id
+          LEFT JOIN users u ON u.id = pm.requested_by ORDER BY pm.id`).all(), ['id', 'lead_id', 'lead_name', 'amount', 'status', 'created_at']) },
+      { name: 'flat_holds_and_bookings.csv', data: toCsv(db.prepare(`SELECT un.id AS flat_id, p.name AS project, un.tower, un.floor, un.unit_no, un.configuration, un.area_sqft, un.status,
+          un.lead_id, l.full_name AS customer, l.phone AS customer_phone, un.area_sqft * COALESCE(un.rate_override, p.basic_rate, 0) AS list_price,
+          un.quoted_price AS negotiated_price, un.quote_note, un.deal_value AS booked_value, un.hold_until, un.booked_at
+          FROM units un JOIN projects p ON p.id = un.project_id LEFT JOIN leads l ON l.id = un.lead_id
+          WHERE un.status IN ('hold','booked') OR un.quoted_price IS NOT NULL ORDER BY p.name, un.tower, un.unit_no`).all(),
+        ['flat_id', 'project', 'tower', 'unit_no', 'status', 'customer', 'booked_value']) },
+      { name: 'integration_lead_logs.csv', data: toCsv(db.prepare(`SELECT e.id, i.public_id AS integration_id, i.name AS integration, e.kind, e.status, e.lead_id, e.message, e.payload, e.created_at
+          FROM integration_events e LEFT JOIN integrations i ON i.id = e.integration_id ORDER BY e.id`).all(), ['id', 'integration', 'kind', 'status', 'lead_id', 'message', 'created_at']) },
+    ];
+    const counts = salesDataCounts();
+    files.push({ name: 'README.txt', data: `Krish Real Estate – sales data backup\r\nTaken ${fmtIst(new Date().toISOString().replace('T', ' ').slice(0, 19))} (IST) by ${fullName(req.user)}\r\n\r\n${Object.entries(counts).map(([k, v]) => `${k.replace(/_/g, ' ')}: ${v}`).join('\r\n')}\r\n\r\nOpen the .csv files in Excel or Google Sheets.\r\n` });
+    const token = crypto.randomBytes(24).toString('hex');
+    const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', `attachment; filename="krish-sales-data-backup-${stamp}.zip"`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Export-Token', token);
+    // The token only becomes usable once the whole file has been sent.
+    res.on('finish', () => {
+      try {
+        setSetting('sales_data_export', { token_hash: crypto.createHash('sha256').update(token).digest('hex'), user_id: req.user.id, at: Date.now(), signature });
+        audit(req.user.id, 'sales_data_exported', Object.entries(counts).map(([k, v]) => `${k}=${v}`).join(', '));
+      } catch (e) { console.error('export bookkeeping failed', e.message); }
+    });
+    writeZip(res, files);
+  } catch (e) { next(e); }
+});
+
+app.post('/api/admin/sales-data/wipe', adminOnly, wrap((req) => {
+  const b = req.body || {};
+  if (String(b.confirm || '').trim() !== 'DELETE') throw bad('Type DELETE (in capital letters) to confirm');
+  if (!verifyPassword(String(b.password || ''), req.user.password_hash)) throw bad('Your password is incorrect');
+  db.sync(true);
+  releaseExpiredHolds();
+  const ex = getSetting('sales_data_export', null);
+  const hash = crypto.createHash('sha256').update(String(b.export_token || '')).digest('hex');
+  if (!ex || ex.token_hash !== hash || ex.user_id !== req.user.id) throw bad('Download the CSV backup first (in this window), then delete.');
+  if (Date.now() - ex.at > EXPORT_VALID_MIN * 60e3) throw bad(`Your backup is older than ${EXPORT_VALID_MIN} minutes. Download a fresh backup, then delete.`);
+  if (ex.signature !== salesDataSignature()) throw bad('New sales data arrived after your backup was taken. Download the backup again so nothing is lost, then delete.');
+  const counts = salesDataCounts();
+  transaction(() => {
+    db.prepare(`UPDATE units SET status = 'available', lead_id = NULL, held_by = NULL, hold_until = NULL, deal_value = NULL, booked_at = NULL, ${CLEAR_QUOTE}
+      WHERE status IN ('hold','booked') OR lead_id IS NOT NULL OR quoted_price IS NOT NULL`).run();
+    db.prepare('UPDATE customers SET lead_id = NULL').run();
+    db.prepare('UPDATE customer_requests SET lead_id = NULL').run();
+    db.prepare('UPDATE integrations SET last_event_at = NULL').run();
+    for (const t of ['activities', 'calls', 'payments', 'integration_events', 'leads']) db.prepare(`DELETE FROM ${t}`).run();
+    // New leads, payments, calls start again from #1.
+    db.prepare(`DELETE FROM sqlite_sequence WHERE name IN (${SALES_TABLES.map(() => '?').join(', ')})`).run(...SALES_TABLES);
+    db.prepare("DELETE FROM settings WHERE key = 'sales_data_export'").run();
+  });
+  audit(req.user.id, 'sales_data_wiped', Object.entries(counts).map(([k, v]) => `${k}=${v}`).join(', '));
+  return { ok: true, deleted: counts };
+}));
+
 // ----- Users (admin) -----
 app.get('/api/users', adminOnly, wrap(() => {
   const rows = db.prepare(`

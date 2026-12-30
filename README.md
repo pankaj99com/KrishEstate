@@ -145,6 +145,16 @@ first column), a scroll-progress bar and a back-to-top button. Animations switch
 * Moving a deal forward requires the customer's registration (gender, nationality, occupation, address, income) to be complete.
 * Platforms and Razorpay can only reach the app once it is hosted at a public **https** address (set it on the Integrations page).
 
+## Delete all sales data (admin → ⚙️ Settings → ⚠️ Danger zone)
+
+Starts the sales app fresh: permanently deletes all leads and their journey, calls, payments, integration lead logs and flat
+holds/bookings (flats become available again; lead numbering restarts at #1). Projects, flats, brochures, team logins,
+integrations, settings, website customer accounts, testimonials and the audit log are kept.
+A backup is mandatory and offered in the same dialog: **⬇️ Download CSV backup** gives a ZIP with one CSV per data type
+(leads, journey, calls, payments, flat holds & bookings, integration logs). The delete button unlocks only after the download
+completes, and the server refuses the delete unless that backup was taken in the last 30 minutes, nothing changed since,
+DELETE is typed and the admin password is re-entered. Both the backup and the delete are recorded in the audit log.
+
 ## Hosting & safety notes
 
 * Put it behind **HTTPS** when exposed to the internet (e.g. Azure App Service, a VPS with Caddy/Nginx) and set `COOKIE_SECURE=1`.
