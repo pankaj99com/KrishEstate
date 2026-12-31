@@ -1274,6 +1274,7 @@ app.get('/api/projects/:id/units', wrap((req) => {
   const p = getProjectOr404(req.params.id);
   if (!p.active && req.user.role !== 'admin') throw new HttpError(404, 'Project not found');
   const admin = req.user.role === 'admin';
+  const ms = admin ? marginSettings(p.id) : null;
   const rows = db.prepare(`SELECT u.*, l.full_name AS lead_name, l.assigned_to AS lead_owner, TRIM(h.first_name || ' ' || h.last_name) AS held_by_name
     FROM units u LEFT JOIN leads l ON l.id = u.lead_id LEFT JOIN users h ON h.id = u.held_by
     WHERE u.project_id = ? ORDER BY u.tower, u.floor DESC, u.unit_no`).all(p.id);
@@ -1281,16 +1282,61 @@ app.get('/api/projects/:id/units', wrap((req) => {
   const units = rows.map((u) => {
     const mine = u.lead_owner === req.user.id;
     const rate = u.rate_override ?? p.basic_rate ?? 0;
+    const price = u.area_sqft * rate;
+    // Admin only: margin at the booked amount, else the negotiated price, else list price.
+    const basis = u.status === 'booked' && u.deal_value ? ['booked amount', u.deal_value] : u.status === 'hold' && u.quoted_price != null ? ['negotiated price', u.quoted_price] : ['list price', price];
+    const m = ms ? marginOf(ms, basis[1], u.area_sqft, 1) : null;
     return {
       id: u.id, tower: u.tower, floor: u.floor, unit_no: u.unit_no, configuration: u.configuration, area_sqft: u.area_sqft,
-      dimensions: u.dimensions, facing: u.facing, rate, rate_override: u.rate_override, price: u.area_sqft * rate, status: u.status,
+      dimensions: u.dimensions, facing: u.facing, rate, rate_override: u.rate_override, price, status: u.status,
       hold_until: u.hold_until, held_by_name: u.status === 'hold' ? u.held_by_name : null, mine,
       lead_id: admin || mine ? u.lead_id : null, lead_name: admin || mine ? u.lead_name : null,
       deal_value: admin || mine ? u.deal_value : null, booked_at: u.booked_at,
       quoted_price: admin || mine ? u.quoted_price : null, quote_note: admin || mine ? u.quote_note : '',
+      ...(m ? { margin: m.net, margin_basis: basis[0] } : {}),
     };
   });
   return { project: p, units, facings: FACINGS, holdHours: HOLD_HOURS };
+}));
+
+// ---- Margin: what Krish keeps on a project (admin only) ----
+const MARGIN_MODES = { commission: 'Commission % of sale price', fixed: 'Fixed amount per flat', resale: 'Buy & resell (cost per sq ft)' };
+const marginSettings = (projectId) => {
+  const m = db.prepare('SELECT margin_mode AS mode, margin_value AS value, incentive_pct, other_cost FROM projects WHERE id = ?').get(projectId);
+  return m && MARGIN_MODES[m.mode] && m.value != null ? m : null;
+};
+// price = total selling price of `count` flats with total `area` sq ft. Returns gross (before deductions) and net margin.
+function marginOf(m, price, area, count) {
+  const v = Number(m.value);
+  const gross = m.mode === 'commission' ? (price * v) / 100 : m.mode === 'fixed' ? count * v : price - area * v;
+  const incentive = gross > 0 ? (gross * (Number(m.incentive_pct) || 0)) / 100 : 0;
+  return { gross: Math.round(gross), net: Math.round(gross - incentive - count * (Number(m.other_cost) || 0)) };
+}
+
+app.get('/api/projects/:id/margin', adminOnly, wrap((req) => {
+  const p = getProjectOr404(req.params.id);
+  const m = db.prepare('SELECT margin_mode AS mode, margin_value AS value, incentive_pct, other_cost FROM projects WHERE id = ?').get(p.id);
+  return { ...m, modes: MARGIN_MODES, basic_rate: p.basic_rate };
+}));
+
+app.put('/api/projects/:id/margin', adminOnly, wrap((req) => {
+  const p = getProjectOr404(req.params.id);
+  const b = req.body || {};
+  const mode = MARGIN_MODES[b.mode] ? b.mode : '';
+  const num = (v) => (v === '' || v === null || v === undefined ? null : Number(String(v).replace(/[,₹\s%]/g, '')));
+  const value = num(b.value);
+  const incentive = num(b.incentive_pct);
+  const other = num(b.other_cost);
+  for (const [n, label] of [[value, 'Margin value'], [incentive, 'Incentive'], [other, 'Other costs']]) if (n !== null && (!Number.isFinite(n) || n < 0)) throw bad(`${label} must be a positive number`);
+  if (mode === 'commission' && value !== null && value > 100) throw bad('Commission must be between 0 and 100%');
+  if (mode === 'fixed' && value !== null && value > 1e8) throw bad('Fixed amount per flat looks too large');
+  if (mode === 'resale' && value !== null && value > 1e6) throw bad('Cost per sq ft looks too large');
+  if (incentive !== null && incentive > 100) throw bad('Incentive must be between 0 and 100%');
+  if (other !== null && other > 1e8) throw bad('Other costs per flat look too large');
+  db.prepare('UPDATE projects SET margin_mode = ?, margin_value = ?, incentive_pct = ?, other_cost = ? WHERE id = ?')
+    .run(mode, mode ? value : null, incentive, other === null ? null : Math.round(other), p.id);
+  audit(req.user.id, 'margin_updated', `${p.name}: ${mode ? `${MARGIN_MODES[mode]} = ${value ?? 'not set'}` : 'margin cleared'}${incentive ? ` · incentive ${incentive}%` : ''}${other ? ` · other costs ₹${Math.round(other)}/flat` : ''}`);
+  return { ok: true };
 }));
 
 // Ready-made flat lists (seed/flats/*.json) that the admin can import in one click.
@@ -1679,13 +1725,29 @@ app.get('/api/dashboard', adminOnly, wrap((req) => {
         COALESCE(SUM(area_sqft * COALESCE(rate_override, ?)), 0) AS estimated,
         COALESCE(SUM(CASE WHEN status = 'booked' THEN area_sqft * COALESCE(rate_override, ?) END), 0) AS booked_list,
         COALESCE(SUM(CASE WHEN status = 'booked' THEN deal_value END), 0) AS booked_actual,
-        COALESCE(SUM(CASE WHEN status IN ('available','hold') THEN area_sqft * COALESCE(rate_override, ?) END), 0) AS remaining
-      FROM units WHERE project_id = ?`).get(r, r, r, p.id);
+        COALESCE(SUM(CASE WHEN status IN ('available','hold') THEN area_sqft * COALESCE(rate_override, ?) END), 0) AS remaining,
+        COALESCE(SUM(area_sqft), 0) AS area, COALESCE(SUM(CASE WHEN status = 'booked' THEN area_sqft END), 0) AS booked_area,
+        COALESCE(SUM(CASE WHEN status IN ('available','hold') THEN area_sqft END), 0) AS remaining_area,
+        COALESCE(SUM(CASE WHEN status = 'booked' THEN COALESCE(deal_value, area_sqft * COALESCE(rate_override, ?)) END), 0) AS booked_value
+      FROM units WHERE project_id = ?`).get(r, r, r, r, p.id);
     const a = db.prepare(`SELECT COALESCE(SUM(l.deal_value), 0) AS actual,
         COALESCE(SUM(CASE WHEN l.closed_at >= datetime('now', ?) THEN l.deal_value END), 0) AS actual_period
       FROM leads l WHERE l.status = 'won' AND l.project = ? AND (? IS NULL OR l.assigned_to = ?)`).get(since, p.name, agent, agent);
     const byConfig = db.prepare(`SELECT configuration, COUNT(*) AS total, SUM(status = 'available') AS available, MIN(area_sqft) AS min_area, MAX(area_sqft) AS max_area
       FROM units WHERE project_id = ? GROUP BY configuration ORDER BY MIN(area_sqft)`).all(p.id);
+    const ms = marginSettings(p.id);
+    let margin = null;
+    if (ms) {
+      const left = (u.available || 0) + (u.hold || 0);
+      const est = marginOf(ms, u.estimated, u.area, u.units || 0);
+      const earned = marginOf(ms, u.booked_value, u.booked_area, u.booked || 0);
+      const earnedAtList = marginOf(ms, u.booked_list, u.booked_area, u.booked || 0);
+      margin = {
+        ...ms, estimated: est.net, estimated_gross: est.gross, earned: earned.net, earned_gross: earned.gross, booked_value: u.booked_value,
+        to_earn: marginOf(ms, u.remaining, u.remaining_area, left).net, lost: Math.max(0, earnedAtList.net - earned.net),
+        per_config: r ? byConfig.map((c) => ({ configuration: c.configuration, min: marginOf(ms, c.min_area * r, c.min_area, 1).net, max: marginOf(ms, c.max_area * r, c.max_area, 1).net })) : [],
+      };
+    }
     return {
       id: p.id, name: p.name, logo_color: p.logo_color, logo_motif: p.logo_motif, basic_rate: p.basic_rate,
       units: u.units || 0, available: u.available || 0, hold: u.hold || 0, booked: u.booked || 0, blocked: u.blocked || 0,
@@ -1693,7 +1755,7 @@ app.get('/api/dashboard', adminOnly, wrap((req) => {
       actual: a.actual, actual_period: a.actual_period,
       achieved: u.estimated ? a.actual / u.estimated : null,
       discount: u.booked_list ? 1 - u.booked_actual / u.booked_list : null,
-      by_config: byConfig,
+      by_config: byConfig, margin,
     };
   }).filter((r) => r.units || r.actual);
   const sum = (k) => earnProjects.reduce((t, r) => t + (r[k] || 0), 0);
@@ -1719,6 +1781,28 @@ app.get('/api/dashboard', adminOnly, wrap((req) => {
     .all(project, project, agent, agent)
     .map((r) => ({ ...r, discount: r.list ? 1 - r.actual / r.list : null }));
   const earnByName = Object.fromEntries(earnProjects.map((e) => [e.name, e]));
+  // Margin is company-level (all flats), so it is not split by sales person.
+  let margin = null;
+  if (!agent) {
+    const withM = earnProjects.filter((e) => e.margin);
+    const msum = (k) => withM.reduce((t, e) => t + (e.margin[k] || 0), 0);
+    const settings = Object.fromEntries(withM.map((e) => [e.id, e.margin]));
+    const mMonth = {};
+    for (const b of db.prepare(`SELECT u.project_id, u.area_sqft, COALESCE(u.deal_value, u.area_sqft * COALESCE(u.rate_override, p.basic_rate, 0)) AS v,
+        strftime('%Y-%m', u.booked_at, '+330 minutes') AS m FROM units u JOIN projects p ON p.id = u.project_id
+        WHERE u.status = 'booked' AND u.booked_at >= datetime('now', '-400 days') AND (? IS NULL OR p.name = ?)`).all(project, project)) {
+      if (!settings[b.project_id]) continue;
+      mMonth[b.m] ||= { v: 0, c: 0 };
+      mMonth[b.m].v += marginOf(settings[b.project_id], b.v, b.area_sqft, 1).net;
+      mMonth[b.m].c++;
+    }
+    margin = {
+      estimated: msum('estimated'), earned: msum('earned'), to_earn: msum('to_earn'), lost: msum('lost'), booked_value: msum('booked_value'),
+      projects_set: withM.length, projects_missing: earnProjects.filter((e) => !e.margin).map((e) => ({ id: e.id, name: e.name })),
+      monthly: monthly.map((x) => ({ month: x.month, value: mMonth[x.month]?.v || 0, count: mMonth[x.month]?.c || 0 })),
+    };
+    margin.margin_pct = margin.booked_value ? margin.earned / margin.booked_value : null;
+  }
   for (const p of projects) {
     const e = earnByName[p.name];
     if (e && e.units) Object.assign(p, { total_units: e.units, units_booked: e.booked, units_left: e.available + e.hold, available: e.available, by_config: e.by_config, estimated: e.estimated, actual: e.actual });
@@ -1726,7 +1810,7 @@ app.get('/api/dashboard', adminOnly, wrap((req) => {
 
   return {
     days, staleDays: staleDays(), kpis, funnel, breakdowns, trend, aging: agingBuckets, velocity, activityMix, agents, projects,
-    earnings: { projects: earnProjects, totals, monthly, agents: agentDiscount },
+    earnings: { projects: earnProjects, totals, monthly, agents: agentDiscount, margin },
     speed: { total: speed.total || 0, fast: speed.fast || 0, never: speed.never || 0 },
     alerts: { overdue: overdueList, stale: staleList, hot: hotList },
   };

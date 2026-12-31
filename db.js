@@ -361,6 +361,11 @@ CREATE INDEX IF NOT EXISTS ix_listing_photos ON listing_photos(listing_id, sort)
 // Columns added after the first release.
 const projectCols = db.prepare('PRAGMA table_info(projects)').all().map((c) => c.name);
 if (!projectCols.includes('basic_rate')) db.exec('ALTER TABLE projects ADD COLUMN basic_rate INTEGER');
+// How Krish earns on a project (admin only): commission % of price, fixed amount per flat, or resale (cost per sq ft).
+if (!projectCols.includes('margin_mode')) db.exec("ALTER TABLE projects ADD COLUMN margin_mode TEXT NOT NULL DEFAULT ''");
+if (!projectCols.includes('margin_value')) db.exec('ALTER TABLE projects ADD COLUMN margin_value REAL');
+if (!projectCols.includes('incentive_pct')) db.exec('ALTER TABLE projects ADD COLUMN incentive_pct REAL');
+if (!projectCols.includes('other_cost')) db.exec('ALTER TABLE projects ADD COLUMN other_cost INTEGER');
 
 const leadCols = db.prepare('PRAGMA table_info(leads)').all().map((c) => c.name);
 if (!leadCols.includes('integration_id')) db.exec('ALTER TABLE leads ADD COLUMN integration_id INTEGER REFERENCES integrations(id)');

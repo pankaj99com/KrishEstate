@@ -138,6 +138,10 @@ first column), a scroll-progress bar and a back-to-top button. Animations switch
 * **Earnings — actual vs estimated** (dashboard and each project page): estimated = all flats at list price, actual = real booking
   amounts, % achieved, earned in the selected period, unsold stock value, discount vs list (overall, per project and per sales
   person), and a 12-month earnings chart.
+* **💼 Your margin** (admin only — dashboard, project page and flat details): set per project how Krish earns (**commission %**,
+  **fixed amount per flat** or **buy & resell** at a cost per sq ft) plus optional sales incentive % and other costs per flat
+  (project page → 💼 Margin settings). Shows estimated margin (all flats at list), margin earned (booked flats at their real amount),
+  still to earn, margin lost to discounts, margin per flat type and a monthly margin chart. Sales people never receive margin data.
 
 ## Lead integrations, payments & call tracking (admin → ☰ More → 🔌 Integrations)
 

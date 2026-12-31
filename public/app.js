@@ -968,6 +968,7 @@ function dashboardBody(d, { project = null, agent = '' } = {}) {
     <div class="card"><div class="card-title"><h2>💡 Insights</h2></div><ul class="insights">${buildInsights(d, { project }).map(([i, t]) => `<li><span class="i-ico">${i}</span><span>${t}</span></li>`).join('')}</ul></div>
 
     ${earningsCard(d.earnings, { project })}
+    ${marginCard(d.earnings, { project })}
 
     ${showProjects ? `<div class="card"><div class="card-title"><h2>🏗️ Projects</h2><div class="btn-row"><a class="btn sm" href="#/projects">Manage</a>${scrollBtns('proj-strip', 'mobile-only')}</div></div>
       <div class="scroll-x" id="proj-strip">${d.projects.map(projectCard).join('')}</div></div>` : ''}
@@ -1194,12 +1195,14 @@ async function viewProject(view, id) {
         ${dd('Basic rate', p.basic_rate ? `${inr(p.basic_rate)} / sq ft` : 'Not set')}${dd('Flats available', stats.available != null ? `${stats.available} of ${stats.total_units}` : '')}
         ${dd('Estimated earnings (all flats)', earn ? inrShort(earn.estimated) : '')}${dd('Actual earnings (bookings)', earn ? `${inrShort(earn.actual)}${earn.achieved != null ? ` · ${pct(earn.achieved)} achieved` : ''}` : inrShort(stats.booked_value))}
         ${dd('Avg booking value', stats.avg_deal ? inrShort(stats.avg_deal) : '')}${dd('Discount vs list price', earn?.discount != null ? pct(earn.discount) : '')}
+        ${dd('💼 How you earn', earn?.margin ? esc(marginRule(earn.margin)) : '<a href="#" data-margin>Set up margin</a>')}${dd('💼 Margin earned / estimated', earn?.margin ? `${inrShort(earn.margin.earned)} / ${inrShort(earn.margin.estimated)}` : '')}
         ${dd('Amenities', esc(p.amenities))}${dd('Description', esc(p.description))}
       </div>
       <div class="btn-row mt">
         <a class="btn primary" href="#/flats?project=${p.id}">🏢 View flats</a>
         <a class="btn" href="#/leads?project=${encodeURIComponent(p.name)}">👥 View leads</a>
         <button id="edit-project">✏️ Edit project</button>
+        <button id="margin-project">💼 Margin settings</button>
         <button id="toggle-project">${p.active ? '🗄️ Archive' : '♻️ Restore'}</button>
         <button class="danger" id="delete-project">🗑️ Delete</button>
       </div>
@@ -1208,6 +1211,10 @@ async function viewProject(view, id) {
     <form class="toolbar" id="proj-dash-filters"><select name="days">${periodOptions(days)}</select></form>
     ${dashboardBody(d, { project: p.name })}`;
   $('#proj-dash-filters').addEventListener('change', (e) => { location.hash = `#/projects/${p.id}?days=${formData(e.currentTarget).days}`; });
+  const openMargin = () => openMarginModal(p, () => { if (qp.get('margin')) location.hash = `#/projects/${p.id}?days=${days}`; else router(); });
+  $('#margin-project').addEventListener('click', openMargin);
+  $('[data-margin]', view)?.addEventListener('click', (e) => { e.preventDefault(); openMargin(); });
+  if (qp.get('margin') === '1') openMargin();
   $('#bro-manage')?.addEventListener('click', () => openModal({
     title: p.brochure ? 'Replace brochure' : 'Upload brochure', submitLabel: 'Save brochure',
     body: brochurePickerHtml(p),
@@ -1448,6 +1455,7 @@ async function openUnitModal(u, p, lead, facings, allUnits = []) {
       ${u.lead_name ? dd('Customer', `<a href="#/leads/${u.lead_id}">${esc(u.lead_name)}</a>`) : ''}
       ${u.status === 'hold' && u.quoted_price != null ? dd('Negotiated price', `${inrShort(u.quoted_price)}${u.price && u.quoted_price < u.price ? ` (${pct(1 - u.quoted_price / u.price)} off)` : ''}${u.quote_note ? ` · ${esc(u.quote_note)}` : ''}`) : ''}
       ${u.status === 'booked' && u.deal_value ? dd('Booked at', `${inrShort(u.deal_value)}${u.price ? ` (${u.deal_value < u.price ? `${pct(1 - u.deal_value / u.price)} below list` : 'at/above list'})` : ''}`) : ''}
+      ${admin && u.margin != null ? dd('💼 Your margin', `<b>${inrShort(u.margin)}</b> <span class="small muted">at ${esc(u.margin_basis)}</span>`) : ''}
     </div>
     ${u.status === 'available' ? (lead
       ? `<p class="small mt">Hold this flat for <b>${esc(lead.full_name)}</b> for 48 hours?</p>`
@@ -1589,6 +1597,63 @@ function earningsCard(e, { project } = {}) {
       <div><h3>Monthly actual earnings</h3>${monthChart(e.monthly)}</div>
       <div><h3>Discount given by sales person</h3>${agents.length ? bars(agents, { cls: 'warn', extra: (r) => `% · ${r.flats} flat${r.flats > 1 ? 's' : ''} · ${inrShort(r.lost)}` }) : '<div class="empty small">No flats booked yet</div>'}</div>
     </div></div>`;
+}
+
+// ================= Margin (what Krish keeps) =================
+function marginRule(m) {
+  if (!m) return '';
+  const main = m.mode === 'commission' ? `${m.value}% commission` : m.mode === 'fixed' ? `${inrShort(m.value)} per flat` : `bought at ${inr(m.value)}/sq ft`;
+  return [main, m.incentive_pct ? `${m.incentive_pct}% sales incentive` : '', m.other_cost ? `${inrShort(m.other_cost)}/flat other costs` : ''].filter(Boolean).join(' · ');
+}
+function marginCard(e, { project } = {}) {
+  const t = e?.margin;
+  if (!t || !e.projects.length) return '';
+  const setup = (p) => `<a class="btn sm" href="#/projects/${p.id}?margin=1">💼 Set up</a>`;
+  if (!t.projects_set) {
+    return `<div class="card earn-card"><div class="card-title"><h2>💼 Your margin</h2></div>
+      <p class="small">Tell the app how you earn on each project — commission %, a fixed amount per flat, or your buying cost — and it will show your estimated and earned margin. Only you (admin) can see this.</p>
+      <div class="btn-row">${t.projects_missing.map((p) => `<a class="btn sm" href="#/projects/${p.id}?margin=1">💼 ${esc(p.name)}</a>`).join('')}</div></div>`;
+  }
+  const rows = e.projects.filter((r) => r.margin).map((r) => { const m = r.margin; return `<div class="earn-row">
+      ${projectLogo(projectByName(r.name) || r, 44)}
+      <div class="earn-main">
+        <div class="earn-title"><b>${esc(r.name)}</b><span class="small muted">${esc(marginRule(m))} · <a href="#/projects/${r.id}?margin=1">edit</a></span></div>
+        <div class="earn-line"><span class="small">Margin earned vs estimated</span><div class="earn-bar"><span class="act" data-w="${m.estimated > 0 ? Math.min(100, (m.earned / m.estimated) * 100) : 0}"></span></div>
+          <span class="small"><b>${inrShort(m.earned)}</b> of ${inrShort(m.estimated)} · ${inrShort(m.to_earn)} still to earn${m.lost ? ` · <b class="neg">${inrShort(m.lost)} lost to discounts</b>` : ''}</span></div>
+        ${m.per_config.length ? `<div class="small muted">Per flat: ${m.per_config.map((c) => `<span class="chip">${esc(cfgShort(c.configuration))} ≈ ${c.min === c.max ? inrShort(c.min) : `${inrShort(c.min)}–${inrShort(c.max)}`}</span>`).join(' ')}</div>` : (r.basic_rate ? '' : '<div class="small muted">Set the project\'s basic rate (₹/sq ft) to see margin per flat.</div>')}
+      </div></div>`; }).join('');
+  return `<div class="card earn-card"><div class="card-title"><h2>💼 Your margin</h2><span class="chip grey">Only you can see this</span></div>
+    <p class="small muted">Margin = what Krish Real Estate keeps after the rules you set per project (commission, fixed per flat or resale), minus sales incentives and other costs. Estimated = every flat sold at list price; earned = flats actually booked at their real amount.</p>
+    <div class="earn-summary">
+      ${ring(t.earned, t.estimated, { label: 'earned', color: '#10b981', color2: '#047857' })}
+      <div class="earn-stats">
+        <div><span>Estimated margin</span><b>${counter(t.estimated, 'inr')}</b><em>if every flat sells at list</em></div>
+        <div class="gold"><span>Margin earned</span><b>${counter(t.earned, 'inr')}</b><em>${t.margin_pct != null ? `${pct(t.margin_pct)} of booked value` : 'no bookings yet'}</em></div>
+        <div><span>Still to earn</span><b>${counter(t.to_earn, 'inr')}</b><em>unsold &amp; held flats</em></div>
+        <div class="${t.lost ? 'neg' : ''}"><span>Lost to discounts</span><b>${counter(t.lost, 'inr')}</b></div>
+      </div>
+    </div>
+    <div class="earn-rows">${rows}</div>
+    ${t.projects_missing.length ? `<p class="small mt">Margin not set up yet: ${t.projects_missing.map((p) => `${esc(p.name)} ${setup(p)}`).join(' ')}</p>` : ''}
+    ${!project ? `<div class="mt"><h3>Monthly margin earned</h3>${monthChart(t.monthly)}</div>` : ''}</div>`;
+}
+function openMarginModal(p, after) {
+  api('GET', `/api/projects/${p.id}/margin`).then((m) => openModal({
+    title: `💼 How you earn – ${p.name}`, submitLabel: 'Save margin',
+    body: `<p class="small muted">Only you (admin) see margin. Change it any time — all figures update instantly.</p>
+      ${field('mode', 'How do you earn on this project?', { required: true, options: Object.entries(m.modes), value: m.mode || 'commission' })}
+      ${field('value', 'Value', { type: 'number', value: m.value ?? '', attrs: 'min="0" step="any" inputmode="decimal"', hint: ' ' })}
+      <div class="form-grid">${field('incentive_pct', 'Sales-person incentive (% of your margin, optional)', { type: 'number', value: m.incentive_pct ?? '', attrs: 'min="0" max="100" step="any" inputmode="decimal"' })}
+      ${field('other_cost', 'Other costs per flat ₹ (optional)', { type: 'number', value: m.other_cost ?? '', attrs: 'min="0" step="1" inputmode="numeric"', hint: 'Marketing, registration help, gifts…' })}</div>
+      ${m.basic_rate ? '' : '<p class="warn-box small">This project has no basic rate (₹/sq ft) yet, so flat prices are ₹0. Set it in ✏️ Edit project to see real margin figures.</p>'}`,
+    onOpen: (form) => {
+      const sel = $('[name=mode]', form);
+      const hint = $('#h-value', form);
+      const sync = () => { hint.textContent = { commission: 'Commission % of each flat\'s selling price, e.g. 2', fixed: '₹ you earn per flat sold, e.g. 150000', resale: 'Your buying cost in ₹ per sq ft, e.g. 4200 (margin = selling price − cost)' }[sel.value] || ''; };
+      sel.addEventListener('change', sync); sync();
+    },
+    onSubmit: async (f) => { await api('PUT', `/api/projects/${p.id}/margin`, f); toast('Margin saved ✅'); after?.(); },
+  })).catch((e) => toast(e.message, true));
 }
 
 // ================= Integrations, calls & payments =================
