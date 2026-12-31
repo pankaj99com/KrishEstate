@@ -1325,7 +1325,6 @@ app.post('/api/projects/import-flats', adminOnly, wrap((req) => {
         WHERE u.status IN ('hold', 'booked') OR EXISTS (SELECT 1 FROM payments pm WHERE pm.unit_id = u.id AND pm.status = 'paid') ORDER BY pr.name, u.tower, u.unit_no LIMIT 20`).all();
       if (locked.length) throw bad(`These flats are held, booked or paid for, so nothing was removed: ${locked.map((u) => `${u.project} ${u.tower}-${u.unit_no} (${u.status})`).join(', ')}. Release them first.`);
       removed = db.prepare('DELETE FROM units').run().changes;
-      db.prepare('UPDATE projects SET total_units = 0').run();
     }
     project = db.prepare('SELECT * FROM projects WHERE name = ?').get(str(p.name, 80));
     if (!project) {
@@ -1336,9 +1335,12 @@ app.post('/api/projects/import-flats', adminOnly, wrap((req) => {
       const info = db.prepare(`INSERT INTO projects (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`).run(...cols.map((c) => row[c]));
       project = db.prepare('SELECT * FROM projects WHERE id = ?').get(Number(info.lastInsertRowid));
     }
-    const ins = db.prepare('INSERT OR IGNORE INTO units (project_id, tower, floor, unit_no, configuration, area_sqft) VALUES (?, ?, ?, ?, ?, ?)');
-    for (const u of units) { if (ins.run(project.id, u.tower, u.floor, u.unit_no, u.configuration, u.area_sqft).changes) created++; else skipped++; }
-    syncTotalUnits(project.id);
+    // One statement for the whole list: on Vercel every statement is a round trip to Turso, so per-flat inserts time out.
+    created = db.prepare(`INSERT OR IGNORE INTO units (project_id, tower, floor, unit_no, configuration, area_sqft)
+      SELECT ?, json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]'), json_extract(value, '$[3]'), json_extract(value, '$[4]') FROM json_each(?)`)
+      .run(project.id, JSON.stringify(units.map((u) => [u.tower, u.floor, u.unit_no, u.configuration, u.area_sqft]))).changes;
+    skipped = units.length - created;
+    db.prepare(`UPDATE projects SET total_units = (SELECT COUNT(*) FROM units WHERE units.project_id = projects.id)${replaceAll ? '' : ' WHERE id = ?'}`).run(...(replaceAll ? [] : [project.id]));
   });
   audit(req.user.id, 'units_imported', `${project.name}: ${created} flats added${skipped ? `, ${skipped} already existed` : ''}${removed ? `; ${removed} previous flats removed from all projects` : ''}${source ? ` · ${source}` : ''}`);
   return { project_id: project.id, project: project.name, created, skipped, removed };

@@ -5,7 +5,7 @@
   "buildCommand": "echo static files served from public/",
   "outputDirectory": "public",
   "functions": {
-    "api/index.js": { "maxDuration": 30, "includeFiles": "node_modules/@libsql/**" }
+    "api/index.js": { "maxDuration": 60, "includeFiles": "node_modules/@libsql/**" }
   },
   "rewrites": [
     { "source": "/api/:path*", "destination": "/api/index" },
