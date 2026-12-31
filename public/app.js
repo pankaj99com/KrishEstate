@@ -2084,7 +2084,7 @@ async function viewActivity(view) {
     const rows = await api('GET', '/api/audit');
     if (!Array.isArray(rows)) throw new Error(`Audit log returned ${rows === null ? 'no data' : typeof rows}`);
     body.innerHTML = `<div class="card"><div class="table-wrap"><table><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Details</th></tr></thead><tbody>
-      ${rows.map((r) => `<tr><td class="nowrap">${esc(fmtDateTime(r.created_at))}</td><td>${esc(r.actor_name || '—')}</td><td>${esc(r.action.replace(/_/g, ' '))}</td><td>${esc(r.details)}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">Nothing yet</td></tr>'}
+      ${rows.map((r) => `<tr><td class="nowrap">${esc(fmtDateTime(r.created_at))}</td><td>${esc(r.actor_name || '—')}</td><td>${esc(String(r.action ?? '').replace(/_/g, ' '))}</td><td>${esc(r.details)}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">Nothing yet</td></tr>'}
       </tbody></table></div></div>`;
     return;
   }

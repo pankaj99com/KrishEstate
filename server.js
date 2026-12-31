@@ -1745,7 +1745,8 @@ app.get('/api/activity', adminOnly, wrap((req) => {
 }));
 
 app.get('/api/audit', adminOnly, wrap(() =>
-  db.prepare(`SELECT al.*, TRIM(u.first_name || ' ' || u.last_name) AS actor_name FROM audit_log al
+  db.prepare(`SELECT al.id, al.actor_id, al.action AS action, al.details AS details, al.created_at AS created_at,
+    TRIM(COALESCE(u.first_name, '') || ' ' || COALESCE(u.last_name, '')) AS actor_name FROM audit_log al
     LEFT JOIN users u ON u.id = al.actor_id ORDER BY al.created_at DESC, al.id DESC LIMIT 200`).all()));
 
 // ======================= Integrations: portals, social ads, payments, call tracking =======================
