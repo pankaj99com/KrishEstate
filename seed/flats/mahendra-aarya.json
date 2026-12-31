@@ -1,0 +1,37 @@
+{
+  "source": "Mahendra Homes Pvt. Ltd. possession letter MH-A/9754 (53 flats, Tower A + Tower B)",
+  "project": {
+    "name": "Mahendra Aarya",
+    "location": "Attibele, Anekal",
+    "address": "Sy. No. 9/2, 8/4, 12/1, 6/1, 10/1 & 13, Andapura, Attibele Hobli, Anekal Taluk, Bangalore",
+    "status": "Ready to move",
+    "configurations": "2 BHK, 2.5 BHK, 3 BHK",
+    "amenities": "One car parking per flat, Individual electricity meters, Elevators",
+    "description": "Ready-to-move apartments in Mahendra Aarya by Mahendra Homes Pvt. Ltd., Andapura, Attibele. Vacant, snag-free flats with possession already handed over and one car parking space each. Individual electricity meters (billed on meter reading). One-time Rs. 5,000 per flat payable to the builder for interior works, debris removal and elevator use for materials; monthly maintenance as billed."
+  },
+  "units": [
+    ["A", 0, "002", "2 BHK", 1078], ["A", 0, "003", "2 BHK", 1078], ["A", 0, "004", "2 BHK", 1078],
+    ["A", 0, "005", "3 BHK", 1517], ["A", 0, "006", "3 BHK", 1517],
+    ["A", 1, "102", "2 BHK", 1078], ["A", 1, "103", "2 BHK", 1078], ["A", 1, "104", "2 BHK", 1078],
+    ["A", 1, "105", "3 BHK", 1517], ["A", 1, "106", "3 BHK", 1517],
+    ["A", 2, "202", "2 BHK", 1078], ["A", 2, "203", "2 BHK", 1078], ["A", 2, "206", "3 BHK", 1517],
+    ["A", 3, "302", "2 BHK", 1078], ["A", 3, "303", "2 BHK", 1078],
+    ["A", 4, "402", "2 BHK", 1078],
+    ["A", 5, "502", "2 BHK", 1078],
+    ["A", 6, "602", "2 BHK", 1078],
+    ["A", 13, "1302", "2 BHK", 1078], ["A", 13, "1303", "2 BHK", 1078],
+    ["A", 14, "1402", "2 BHK", 1078], ["A", 14, "1403", "2 BHK", 1078], ["A", 14, "1405", "3 BHK", 1517], ["A", 14, "1406", "3 BHK", 1517],
+    ["B", 0, "002", "2 BHK", 1078], ["B", 0, "003", "2 BHK", 1078], ["B", 0, "005", "2 BHK", 1078],
+    ["B", 0, "006", "3 BHK", 1517], ["B", 0, "008", "3 BHK", 1517], ["B", 0, "015", "2 BHK", 1078],
+    ["B", 0, "018", "2.5 BHK", 1396], ["B", 0, "019", "2.5 BHK", 1396], ["B", 0, "020", "2.5 BHK", 1396],
+    ["B", 1, "102", "2 BHK", 1078], ["B", 1, "103", "2 BHK", 1078], ["B", 1, "105", "2 BHK", 1078],
+    ["B", 1, "106", "3 BHK", 1517], ["B", 1, "108", "3 BHK", 1517], ["B", 1, "115", "2 BHK", 1078],
+    ["B", 1, "118", "2.5 BHK", 1396], ["B", 1, "119", "2.5 BHK", 1396], ["B", 1, "120", "2.5 BHK", 1396],
+    ["B", 2, "201", "3 BHK", 1517], ["B", 2, "203", "2 BHK", 1078], ["B", 2, "208", "3 BHK", 1517],
+    ["B", 3, "301", "3 BHK", 1517], ["B", 3, "303", "2 BHK", 1078],
+    ["B", 4, "403", "2 BHK", 1078],
+    ["B", 5, "503", "2 BHK", 1078],
+    ["B", 13, "1303", "2 BHK", 1078],
+    ["B", 14, "1401", "3 BHK", 1517], ["B", 14, "1408", "3 BHK", 1517], ["B", 14, "1420", "2.5 BHK", 1396]
+  ]
+}

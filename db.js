@@ -368,6 +368,11 @@ if (!unitCols.includes('quote_note')) db.exec("ALTER TABLE units ADD COLUMN quot
 if (!unitCols.includes('quoted_by')) db.exec('ALTER TABLE units ADD COLUMN quoted_by INTEGER REFERENCES users(id)');
 if (!unitCols.includes('quoted_at')) db.exec('ALTER TABLE units ADD COLUMN quoted_at TEXT');
 
+// Direct UPI payments: the UPI transaction reference (UTR) the customer reports, awaiting admin confirmation.
+const payCols = db.prepare('PRAGMA table_info(payments)').all().map((c) => c.name);
+if (!payCols.includes('utr')) db.exec("ALTER TABLE payments ADD COLUMN utr TEXT NOT NULL DEFAULT ''");
+if (!payCols.includes('utr_at')) db.exec('ALTER TABLE payments ADD COLUMN utr_at TEXT');
+
 // Starter stories for the public website. They are marked unverified, so the site labels them "Illustrative story"
 // until the admin replaces them with real customers' words (with consent) and ticks "verified".
 // Seeding runs once, atomically; stories already present (by name) are skipped, so an interrupted earlier seed is completed.

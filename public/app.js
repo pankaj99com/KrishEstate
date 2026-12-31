@@ -1112,12 +1112,38 @@ async function viewProjects(view) {
   const d = await api('GET', `/api/dashboard?days=${days}`);
   const archived = state.projects.filter((p) => !p.active && !d.projects.some((x) => x.id === p.id));
   view.innerHTML = `
-    <div class="page-head"><h1>Projects</h1><button class="primary" id="add-project">➕ Add project</button></div>
+    <div class="page-head"><h1>Projects</h1><div class="btn-row"><button id="import-flats">📥 Import flats</button><button class="primary" id="add-project">➕ Add project</button></div></div>
     <form class="toolbar" id="proj-filters"><select name="days">${periodOptions(days)}</select></form>
     ${d.projects.length ? `<div class="grid two">${d.projects.map(projectCard).join('')}</div>` : '<div class="card empty">No projects yet. Add your first project to start tracking it.</div>'}
     ${archived.length ? `<div class="card"><h2>Archived</h2>${archived.map((p) => `<a class="btn sm" href="#/projects/${p.id}">${projectLogo(p, 20)} ${esc(p.name)}</a>`).join(' ')}</div>` : ''}`;
   $('#proj-filters').addEventListener('change', (e) => { location.hash = `#/projects?days=${formData(e.currentTarget).days}`; });
   $('#add-project').addEventListener('click', () => openProjectModal(null, (saved) => { location.hash = `#/projects/${saved.id}`; }));
+  $('#import-flats').addEventListener('click', openImportFlats);
+}
+
+async function openImportFlats() {
+  let presets = [];
+  try { presets = (await api('GET', '/api/flat-presets')).presets; } catch (e) { return toast(e.message, true); }
+  openModal({
+    title: 'Import flats', submitLabel: 'Import flats',
+    body: `<p class="small muted">Adds the project (if it doesn't exist yet) and all its flats as <b>available</b>. Flats already in the app are skipped.</p>
+      ${field('preset', 'Flat list', { required: true, options: presets.map((p) => [p.key, `${p.name} – ${p.flats} flats`]), value: presets[0]?.key || '', hint: presets[0]?.source ? esc(presets[0].source) : '' })}
+      ${field('existing', 'Existing flats', { required: true, options: [['keep', 'Keep all existing flats'], ['replace_all', 'Remove ALL existing flats in every project first']], value: 'keep',
+        hint: 'Held, booked or paid flats are never removed — the import stops and lists them instead.' })}
+      <div class="confirm-remove hidden">${field('confirm', 'Type REMOVE to confirm deleting every existing flat', { attrs: 'autocomplete="off"' })}</div>`,
+    onOpen: (form) => {
+      const sel = $('[name=existing]', form);
+      sel.addEventListener('change', () => $('.confirm-remove', form).classList.toggle('hidden', sel.value !== 'replace_all'));
+    },
+    onSubmit: async (f) => {
+      const replace = f.existing === 'replace_all';
+      if (replace && f.confirm !== 'REMOVE') throw new Error('Type REMOVE to confirm deleting all existing flats');
+      const r = await api('POST', '/api/projects/import-flats', { preset: f.preset, replace_all: replace });
+      toast(`${r.project}: ${r.created} flats added${r.skipped ? `, ${r.skipped} already there` : ''}${r.removed ? ` · ${r.removed} old flats removed` : ''} ✅`);
+      await loadProjects();
+      location.hash = `#/projects/${r.project_id}`;
+    },
+  });
 }
 
 function brochureCard(p) {
@@ -1625,14 +1651,21 @@ function leadCallsCard(cl, leadId) {
 }
 const PAY_STATUS = { paid: ['Paid', 'ok'], created: ['Awaiting payment', 'gold'], cancelled: ['Cancelled', 'grey'], refunded: ['Refunded', 'grey'], failed: ['Failed', 'danger'] };
 function payRow(p, { showLead = true } = {}) {
+  const admin = state.me.role === 'admin';
   return `<div class="flat-line"><div>
-      <b>${inr(p.amount)}</b> · ${esc(p.purpose)} <span class="chip ${PAY_STATUS[p.status][1]}">${PAY_STATUS[p.status][0]}</span>
+      <b>${inr(p.amount)}</b> · ${esc(p.purpose)} <span class="chip ${PAY_STATUS[p.status][1]}">${PAY_STATUS[p.status][0]}</span>${p.status === 'created' && p.utr ? ' <span class="chip warn">UTR reported – verify</span>' : ''}
       <div class="small muted">${showLead && p.lead_id ? `<a href="#/leads/${p.lead_id}">${esc(p.lead_name)}</a> · ` : ''}${p.tower ? `Flat ${esc(p.tower)}-${esc(p.unit_no)} · ` : ''}${esc(p.source)}${p.requested_by_name ? ` · by ${esc(p.requested_by_name)}` : ''}</div>
-      <div class="small muted">${p.status === 'paid' ? `Paid ${esc(fmtDateTime(p.paid_at))} · ${esc(p.provider)}${p.method ? ` / ${esc(p.method)}` : ''} · ref ${esc(p.provider_payment_id)}` : `Created ${esc(fmtDateTime(p.created_at))}`}${p.note ? ` · ${esc(p.note)}` : ''}</div></div>
-    ${p.status === 'created' ? `<div class="btn-row"><button class="sm" data-copy="${esc(p.link)}">🔗 Copy link</button><button class="sm" data-cancel-pay="${p.id}">Cancel</button></div>` : ''}</div>`;
+      <div class="small muted">${p.status === 'paid' ? `Paid ${esc(fmtDateTime(p.paid_at))} · ${esc(p.provider)}${p.method ? ` / ${esc(p.method)}` : ''} · ref ${esc(p.provider_payment_id)}` : `Created ${esc(fmtDateTime(p.created_at))}`}${p.status === 'created' && p.utr ? ` · customer UTR <b>${esc(p.utr)}</b> (${esc(fmtDateTime(p.utr_at))})` : ''}${p.note ? ` · ${esc(p.note)}` : ''}</div></div>
+    ${p.status === 'created' ? `<div class="btn-row">${admin && p.provider === 'upi' ? `<button class="sm ok" data-confirm-pay="${p.id}" data-utr="${esc(p.utr || '')}" data-amount="${p.amount}">✅ Confirm paid</button>` : ''}<button class="sm" data-copy="${esc(p.link)}">🔗 Copy link</button><button class="sm" data-cancel-pay="${p.id}">Cancel</button></div>` : ''}</div>`;
 }
 function wirePaymentRows(root, after) {
   $$('[data-copy]', root).forEach((b) => b.addEventListener('click', () => copyText(b.dataset.copy)));
+  $$('[data-confirm-pay]', root).forEach((b) => b.addEventListener('click', () => openModal({
+    title: `Confirm payment of ${inr(Number(b.dataset.amount))}`, submitLabel: 'Mark as paid', submitClass: 'ok',
+    body: `<p class="small">Open your bank or UPI business app (GPay / PhonePe Business) and check that ${inr(Number(b.dataset.amount))} was received with this reference.</p>
+      ${field('utr', 'UTR / UPI transaction ID', { required: true, value: b.dataset.utr, attrs: 'autocomplete="off" inputmode="numeric"' })}`,
+    onSubmit: async (f) => { await api('POST', `/api/payments/${b.dataset.confirmPay}/confirm`, f); toast('Payment confirmed ✅'); after(); },
+  })));
   $$('[data-cancel-pay]', root).forEach((b) => b.addEventListener('click', async () => {
     if (!(await confirmModal('Cancel payment link?', 'The customer will no longer be able to pay with this link.', 'Cancel link'))) return;
     try { await api('POST', `/api/payments/${b.dataset.cancelPay}/cancel`, {}); toast('Link cancelled'); after(); } catch (e) { toast(e.message, true); }
@@ -1654,11 +1687,19 @@ function openPaymentRequest(l, units, after) {
     onOpen: (form) => moneyHint(form, 'amount'),
     onSubmit: async (f) => {
       const r = await api('POST', `/api/leads/${l.id}/payment-request`, f);
+      // Opens WhatsApp with the customer's chat and the message typed; if the browser blocks it, the button below does the same.
+      const wa = window.open(r.whatsapp, '_blank');
+      if (wa) wa.opener = null;
+      const mail = r.emailed ? `<p class="ok-box">📧 Emailed automatically to <b>${esc(r.email)}</b>.</p>`
+        : r.email_error ? `<p class="error-box">📧 Email to ${esc(r.email)} failed: ${esc(r.email_error)}</p>`
+        : !r.email ? '<p class="small muted">📧 No email on this customer, so no email was sent.</p>'
+        : !r.email_configured ? '<p class="small muted">📧 Email is not set up yet (Integrations → Email) so no email was sent.</p>' : '';
       openModal({
-        title: 'Payment link ready ✅',
-        body: `<p>Share this secure link with ${esc(l.full_name)}. The payment is recorded automatically against this customer and their source.</p>
+        title: 'Payment link sent ✅',
+        body: `<p>${wa ? 'WhatsApp has opened with the message ready — just press <b>Send</b>.' : `Send this link to ${esc(l.full_name)} on WhatsApp.`} The customer taps the link and pays with Google Pay / PhonePe / any UPI app; the payment is recorded against this customer.</p>
+          ${mail}
           <div class="copy-box"><code>${esc(r.link)}</code></div>
-          <div class="btn-row mt"><button type="button" class="primary" data-copy="${esc(r.link)}">🔗 Copy link</button><a class="btn ok" href="${esc(r.whatsapp)}" target="_blank" rel="noopener">💬 Send on WhatsApp</a></div>`,
+          <div class="btn-row mt"><a class="btn ok" href="${esc(r.whatsapp)}" target="_blank" rel="noopener">💬 ${wa ? 'Open WhatsApp again' : 'Send on WhatsApp'}</a><button type="button" data-copy="${esc(r.link)}">🔗 Copy link</button></div>`,
         onOpen: (form2) => $$('[data-copy]', form2).forEach((b) => b.addEventListener('click', () => copyText(b.dataset.copy))),
       });
       modal.addEventListener('close', () => after(), { once: true });
@@ -1730,7 +1771,7 @@ async function viewPayments(view) {
   const d = await api('GET', `/api/payments${qp.get('status') ? `?status=${qp.get('status')}` : ''}`);
   const t = d.totals;
   view.innerHTML = `
-    <div class="page-head"><h1>💳 Payments</h1>${d.gateway_mode === 'test' ? '<span class="chip warn">Test mode – no real money</span>' : '<span class="chip ok">Live · Razorpay</span>'}</div>
+    <div class="page-head"><h1>💳 Payments</h1>${{ live: '<span class="chip ok">Live · Razorpay</span>', upi: '<span class="chip ok">Direct UPI · no fees</span>' }[d.gateway_mode] || '<span class="chip warn">Test mode – no real money</span>'}</div>
     <div class="kpis">
       ${kpi({ cls: 'k-gold', ico: '💰', label: 'Received', value: t.paid, fmt: 'inr', sub: `${t.paid_count} payments` })}
       ${kpi({ cls: 'k-warn', ico: '⏳', label: 'Awaiting payment', value: t.pending, sub: inrShort(t.pending_amount), href: '#/payments?status=created' })}
@@ -1769,7 +1810,7 @@ async function viewIntegrations(view) {
         <div><span>Booked</span><b>${i.won} <small>${pct(conv)}</small></b></div><div><span>Tracked calls</span><b>${i.calls}</b></div>
         <div><span>Payments</span><b>${inrShort(i.paid)}</b></div><div><span>Last activity</span><b class="small">${esc(timeAgo(i.last_event_at))}</b></div>
       </div>
-      <div class="small muted">${i.tracking_number ? `☎ Tracking number <b>${esc(i.tracking_number)}</b> · ` : ''}${i.assign_mode === 'fixed' ? `Leads go to ${esc(i.assign_user_name)}` : 'Leads shared round-robin'}${i.project ? ` · default ${esc(i.project)}` : ''}</div>
+      <div class="small muted">${i.tracking_number ? `☎ Tracking number <b>${esc(i.tracking_number)}</b> · ` : ''}Leads go to the admin${i.project ? ` · default ${esc(i.project)}` : ''}</div>
       <div class="btn-row">
         <button class="sm primary" data-setup="${i.id}">⚙ Connect</button>
         <a class="btn sm" href="#/leads?integration=${i.id}">👥 Leads</a>
@@ -1787,13 +1828,26 @@ async function viewIntegrations(view) {
     ${groups.map(([k, label]) => { const list = d.integrations.filter((i) => i.group === k); return list.length ? `<h2 class="sec-h">${label}</h2><div class="integ-grid">${list.map(card).join('')}</div>` : ''; }).join('')}
     <h2 class="sec-h">💳 Payments & ☎ call tracking</h2>
     <div class="grid two">
-      <form class="card" id="gw-form"><div class="card-title"><h2>💳 Payment gateway (Razorpay)</h2><span class="chip ${g.mode === 'live' ? 'ok' : 'warn'}">${g.mode === 'live' ? 'Live' : 'Test mode'}</span></div>
+      <form class="card" id="gw-form"><div class="card-title"><h2>💳 Payments</h2><span class="chip ${g.mode === 'test' ? 'warn' : 'ok'}">${{ live: 'Live – Razorpay', upi: 'Direct UPI – no fees' }[g.mode] || 'Test mode'}</span></div>
         <div class="error-box hidden"></div>
-        ${field('mode', 'Mode', { options: [['test', 'Test mode (no real money)'], ['live', 'Live – Razorpay']], value: g.mode })}
-        <div class="form-grid">${field('key_id', 'Key ID', { value: g.key_id, attrs: 'placeholder="rzp_live_…" autocomplete="off"' })}${field('key_secret', 'Key secret', { type: 'password', value: g.key_secret, attrs: 'autocomplete="new-password"' })}
-        ${field('webhook_secret', 'Webhook secret', { type: 'password', value: g.webhook_secret, attrs: 'autocomplete="new-password"' })}${field('token_amount', 'Booking token on property page (₹)', { type: 'number', value: g.token_amount })}</div>
-        <div class="copy-row"><span class="small muted">Razorpay webhook URL (events: payment.captured, payment.failed, refund.processed)</span><code>${esc(base)}/hooks/razorpay</code><button type="button" class="sm" data-copy="${esc(base)}/hooks/razorpay">Copy</button></div>
+        ${field('mode', 'How customers pay', { options: [['upi', 'Direct UPI – GPay / PhonePe / Paytm straight to your account (no fees)'], ['live', 'Razorpay – cards, net banking, UPI (≈2% fee, auto-confirmed)'], ['test', 'Test mode (no real money)']], value: g.mode })}
+        <div class="upi-only form-grid">${field('upi_id', 'Your UPI ID', { value: g.upi_id, attrs: 'placeholder="krishrealestate@okhdfcbank" autocomplete="off"', hint: 'Use a business / merchant UPI ID (free from GPay for Business, PhonePe Business or your bank) — personal UPI IDs may be blocked for larger amounts.' })}
+        ${field('upi_name', 'Name shown to the customer', { value: g.upi_name })}</div>
+        <p class="upi-only small muted">The customer taps the link, picks their UPI app and pays with the amount filled in. They then enter the UTR, and you confirm it with <b>✅ Confirm paid</b> in Payments after checking your bank/UPI app.</p>
+        <div class="rzp-only form-grid">${field('key_id', 'Key ID', { value: g.key_id, attrs: 'placeholder="rzp_live_…" autocomplete="off"' })}${field('key_secret', 'Key secret', { type: 'password', value: g.key_secret, attrs: 'autocomplete="new-password"' })}
+        ${field('webhook_secret', 'Webhook secret', { type: 'password', value: g.webhook_secret, attrs: 'autocomplete="new-password"' })}</div>
+        ${field('token_amount', 'Booking token on property page (₹)', { type: 'number', value: g.token_amount })}
+        <div class="copy-row rzp-only"><span class="small muted">Razorpay webhook URL (events: payment.captured, payment.failed, refund.processed)</span><code>${esc(base)}/hooks/razorpay</code><button type="button" class="sm" data-copy="${esc(base)}/hooks/razorpay">Copy</button></div>
         <button class="primary mt" type="submit">Save payment settings</button></form>
+      <form class="card" id="mail-form"><div class="card-title"><h2>📧 Email (payment links)</h2><span class="chip ${d.email.smtp_user ? 'ok' : 'grey'}">${d.email.smtp_user ? 'Connected' : 'Not set up'}</span></div>
+        <div class="error-box hidden"></div>
+        <p class="small muted">Payment links are emailed automatically to customers who have an email address — free, using a Gmail account. In that Google account turn on 2-Step Verification, then create an <b>App password</b> (myaccount.google.com/apppasswords) and paste it here.</p>
+        <div class="form-grid">${field('smtp_user', 'Gmail address', { type: 'email', value: d.email.smtp_user, attrs: 'placeholder="krishrealestate@gmail.com" autocomplete="off"' })}
+        ${field('smtp_pass', 'Gmail app password', { type: 'password', value: d.email.smtp_pass, attrs: 'autocomplete="new-password" placeholder="16 letters"' })}
+        ${field('from_name', 'Sender name', { value: d.email.from_name })}</div>
+        <button class="primary mt" type="submit">Save email settings</button></form>
+    </div>
+    <div class="grid two">
       <form class="card" id="tel-form"><div class="card-title"><h2>☎ Call tracking</h2><span class="chip ${tel.provider === 'exotel' ? 'ok' : 'gold'}">${tel.provider === 'exotel' ? 'Exotel connected' : 'Manual logging'}</span></div>
         <div class="error-box hidden"></div>
         ${field('provider', 'Provider', { options: [['manual', 'Manual – executives log each call outcome'], ['exotel', 'Exotel cloud telephony (recorded, automatic)']], value: tel.provider })}
@@ -1827,6 +1881,10 @@ async function viewIntegrations(view) {
     try { await api('PUT', '/api/settings/gateways', build(formData(e.target))); toast('Saved ✅'); router(); } catch (err) { if (box) { box.textContent = err.message; box.classList.remove('hidden'); } else toast(err.message, true); }
   });
   saveForm('#gw-form', (f) => ({ gateway: f }));
+  saveForm('#mail-form', (f) => ({ email: f }));
+  const gwSync = () => { const m = $('#gw-form [name=mode]').value; $$('#gw-form .upi-only').forEach((x) => x.classList.toggle('hidden', m !== 'upi')); $$('#gw-form .rzp-only').forEach((x) => x.classList.toggle('hidden', m !== 'live')); };
+  $('#gw-form [name=mode]').addEventListener('change', gwSync);
+  gwSync();
   saveForm('#tel-form', (f) => ({ telephony: f }));
   saveForm('#base-form', (f) => ({ public_base_url: f.public_base_url }));
 }
@@ -1838,8 +1896,7 @@ function openIntegrationModal(i, d) {
     body: `${i ? `<p class="small muted">Unique ID <code>${esc(i.public_id)}</code></p>` : field('platform', 'Platform', { required: true, options: plats })}
       ${field('name', 'Name', { value: i?.name || '', hint: 'e.g. "Facebook – Diwali campaign". Create one per campaign/account to track them separately.' })}
       ${field('project', 'Default project (if the platform does not send one)', { options: state.projects.filter((p) => p.active).map((p) => p.name), value: i?.project || '' })}
-      ${field('assign_mode', 'Who gets these leads?', { options: [['round_robin', 'Share equally (round-robin)'], ['fixed', 'Always one sales person']], value: i?.assign_mode || 'round_robin' })}
-      ${field('assign_user', 'Sales person (for "always one")', { options: activeUsers().filter((u) => u.role === 'sales').map((u) => [u.id, u.name]), value: i?.assign_user || '' })}
+      <p class="small muted">New leads from this platform are assigned to the admin, who can reassign them.</p>
       ${field('tracking_number', 'Tracking phone number for this platform', { value: i?.tracking_number || '', hint: 'Virtual number from Exotel/Knowlarity shown on this platform’s listings or ads.' })}
       <div class="fb-only">${field('page_access_token', 'Facebook Page access token (to fetch lead details)', { type: 'password', value: i?.config?.page_access_token || '', attrs: 'autocomplete="new-password"' })}
       ${field('app_secret', 'Meta app secret (verifies webhook signature)', { type: 'password', value: i?.config?.app_secret || '', attrs: 'autocomplete="new-password"' })}</div>`,
@@ -1850,7 +1907,7 @@ function openIntegrationModal(i, d) {
       sync();
     },
     onSubmit: async (f) => {
-      const body = { name: f.name, project: f.project, assign_mode: f.assign_mode, assign_user: f.assign_user || null, tracking_number: f.tracking_number, config: { page_access_token: f.page_access_token || '', app_secret: f.app_secret || '' } };
+      const body = { name: f.name, project: f.project, tracking_number: f.tracking_number, config: { page_access_token: f.page_access_token || '', app_secret: f.app_secret || '' } };
       if (i) await api('PUT', `/api/integrations/${i.id}`, body);
       else { const r = await api('POST', '/api/integrations', { ...body, platform: f.platform }); toast(`Created ${r.public_id}`); }
       router();

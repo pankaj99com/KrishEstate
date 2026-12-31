@@ -1281,6 +1281,69 @@ app.get('/api/projects/:id/units', wrap((req) => {
   return { project: p, units, facings: FACINGS, holdHours: HOLD_HOURS };
 }));
 
+// Ready-made flat lists (seed/flats/*.json) that the admin can import in one click.
+const FLAT_PRESETS = {
+  'mahendra-aarya': () => require('./seed/flats/mahendra-aarya.json'),
+};
+function parseFlatImport(data) {
+  const p = data?.project || {};
+  if (!str(p.name)) throw bad('The flat list needs a project name');
+  if (p.status && !PROJECT_STATUSES.includes(p.status)) throw bad(`Invalid project status "${p.status}"`);
+  const seen = new Set();
+  const units = (Array.isArray(data.units) ? data.units : []).map((u, i) => {
+    const [tower, floor, unit_no, configuration, area_sqft] = Array.isArray(u) ? u : [u?.tower, u?.floor, u?.unit_no, u?.configuration, u?.area_sqft];
+    const f = parseUnitFields({ configuration, area_sqft });
+    const row = { tower: str(tower, 20), floor: Number(floor), unit_no: str(unit_no, 20), ...f };
+    if (!row.tower || !row.unit_no || !Number.isInteger(row.floor) || row.floor < 0 || row.floor > 150) throw bad(`Flat #${i + 1} needs a tower, floor (0 = ground) and flat number`);
+    const k = `${row.tower}-${row.unit_no}`;
+    if (seen.has(k)) throw bad(`Flat ${k} appears twice in the list`);
+    seen.add(k);
+    return row;
+  });
+  if (!units.length) throw bad('The list has no flats');
+  if (units.length > 5000) throw bad('At most 5,000 flats at a time');
+  return { project: p, units, source: str(data.source, 200) };
+}
+
+app.get('/api/flat-presets', adminOnly, wrap(() => ({
+  presets: Object.entries(FLAT_PRESETS).map(([key, load]) => { const d = load(); return { key, name: d.project.name, flats: d.units.length, source: d.source || '' }; }),
+})));
+
+app.post('/api/projects/import-flats', adminOnly, wrap((req) => {
+  const b = req.body || {};
+  const raw = b.preset ? FLAT_PRESETS[b.preset]?.() : b.data;
+  if (!raw) throw bad('Choose a flat list to import');
+  const { project: p, units, source } = parseFlatImport(raw);
+  const replaceAll = b.replace_all === true;
+  let removed = 0;
+  let created = 0;
+  let skipped = 0;
+  let project;
+  transaction(() => {
+    if (replaceAll) {
+      const locked = db.prepare(`SELECT u.tower, u.unit_no, u.status, pr.name AS project FROM units u JOIN projects pr ON pr.id = u.project_id
+        WHERE u.status IN ('hold', 'booked') OR EXISTS (SELECT 1 FROM payments pm WHERE pm.unit_id = u.id AND pm.status = 'paid') ORDER BY pr.name, u.tower, u.unit_no LIMIT 20`).all();
+      if (locked.length) throw bad(`These flats are held, booked or paid for, so nothing was removed: ${locked.map((u) => `${u.project} ${u.tower}-${u.unit_no} (${u.status})`).join(', ')}. Release them first.`);
+      removed = db.prepare('DELETE FROM units').run().changes;
+      db.prepare('UPDATE projects SET total_units = 0').run();
+    }
+    project = db.prepare('SELECT * FROM projects WHERE name = ?').get(str(p.name, 80));
+    if (!project) {
+      const row = { name: str(p.name, 80), location: str(p.location, 120), address: str(p.address, 300), rera: str(p.rera, 60), status: p.status || 'Under construction',
+        possession: str(p.possession, 7), configurations: str(p.configurations, 120), amenities: str(p.amenities, 500), description: str(p.description, 1000),
+        basic_rate: intOrNull(p.basic_rate), ...pickLogo(str(p.name, 80)) };
+      const cols = Object.keys(row);
+      const info = db.prepare(`INSERT INTO projects (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`).run(...cols.map((c) => row[c]));
+      project = db.prepare('SELECT * FROM projects WHERE id = ?').get(Number(info.lastInsertRowid));
+    }
+    const ins = db.prepare('INSERT OR IGNORE INTO units (project_id, tower, floor, unit_no, configuration, area_sqft) VALUES (?, ?, ?, ?, ?, ?)');
+    for (const u of units) { if (ins.run(project.id, u.tower, u.floor, u.unit_no, u.configuration, u.area_sqft).changes) created++; else skipped++; }
+    syncTotalUnits(project.id);
+  });
+  audit(req.user.id, 'units_imported', `${project.name}: ${created} flats added${skipped ? `, ${skipped} already existed` : ''}${removed ? `; ${removed} previous flats removed from all projects` : ''}${source ? ` · ${source}` : ''}`);
+  return { project_id: project.id, project: project.name, created, skipped, removed };
+}));
+
 app.post('/api/projects/:id/units/generate', adminOnly, wrap((req) => {
   const p = getProjectOr404(req.params.id);
   const b = req.body || {};
@@ -1683,7 +1746,7 @@ const PLATFORMS = {
   website: { label: 'Website / own property page', source: 'Company Website', group: 'web', code: 'WEB' },
   other: { label: 'Other source', source: 'Other', group: 'web', code: 'OTH' },
 };
-const SECRET_KEYS = ['key_secret', 'webhook_secret', 'api_token', 'api_key', 'page_access_token', 'app_secret'];
+const SECRET_KEYS = ['key_secret', 'webhook_secret', 'api_token', 'api_key', 'page_access_token', 'app_secret', 'smtp_pass'];
 const wrapAsync = (fn) => (req, res, next) => {
   Promise.resolve().then(() => fn(req, res)).then((out) => { if (out !== undefined && !res.headersSent) res.json(out); }).catch(next);
 };
@@ -1691,7 +1754,24 @@ const randId = (n) => { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let o = ''
 const safeEqual = (a, b) => { const x = Buffer.from(String(a)); const y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
 const parseJson = (s, d = {}) => { try { return JSON.parse(s); } catch { return d; } };
 const integConfig = (i) => parseJson(i?.config);
-const gateway = () => ({ mode: 'test', key_id: '', key_secret: '', webhook_secret: '', token_amount: 25000, ...getSetting('payment_gateway', {}) });
+const gateway = () => ({ mode: 'test', key_id: '', key_secret: '', webhook_secret: '', token_amount: 25000, upi_id: '', upi_name: 'Krish Real Estate', ...getSetting('payment_gateway', {}) });
+const providerFor = (mode) => ({ live: 'razorpay', upi: 'upi' }[mode] || 'test');
+const emailSettings = () => ({ smtp_user: '', smtp_pass: '', from_name: 'Krish Real Estate', ...getSetting('email', {}) });
+const VPA_RE = /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z][a-zA-Z0-9]{1,63}$/;
+let mailer = null;
+let mailerKey = '';
+// Sends through Gmail SMTP (free) using a Google "app password". Returns false when email is not configured.
+async function sendEmail(to, subject, text, html) {
+  const e = emailSettings();
+  if (!e.smtp_user || !e.smtp_pass || !to) return false;
+  const key = `${e.smtp_user}:${e.smtp_pass}`;
+  if (!mailer || mailerKey !== key) {
+    mailer = require('nodemailer').createTransport({ service: 'gmail', auth: { user: e.smtp_user, pass: e.smtp_pass.replace(/\s/g, '') } });
+    mailerKey = key;
+  }
+  await mailer.sendMail({ from: { name: e.from_name || 'Krish Real Estate', address: e.smtp_user }, to, subject, text, html });
+  return true;
+}
 const telephony = () => ({ provider: 'manual', sid: '', api_key: '', api_token: '', subdomain: 'api.exotel.com', caller_id: '', webhook_token: '', ...getSetting('telephony', {}) });
 function ensureTelephonyToken() {
   const t = telephony();
@@ -1710,24 +1790,8 @@ function logEvent(integId, kind, status, leadId, message, payload) {
   if (integId) db.prepare("UPDATE integrations SET last_event_at = datetime('now') WHERE id = ?").run(integId);
 }
 
-// Fair distribution: next lead goes to the active sales person who received an auto-assigned lead longest ago.
-// Interior design enquiries are handled by the admin, so they skip the sales rotation.
+// Every incoming enquiry is assigned to the admin, who then reassigns it to a sales person.
 const firstAdmin = () => db.prepare("SELECT * FROM users WHERE role = 'admin' AND active = 1 AND deleted = 0 ORDER BY id LIMIT 1").get();
-const isInteriorEnquiry = (d) => /interior/i.test(`${d.campaign || ''} ${d.project || ''}`);
-function pickAssignee(integ, { interior = false } = {}) {
-  if (interior) {
-    const admin = firstAdmin();
-    if (admin) return admin;
-  }
-  if (integ?.assign_mode === 'fixed' && integ.assign_user) {
-    const u = db.prepare('SELECT * FROM users WHERE id = ? AND active = 1 AND deleted = 0').get(integ.assign_user);
-    if (u) return u;
-  }
-  return db.prepare(`SELECT u.* FROM users u WHERE u.role = 'sales' AND u.active = 1 AND u.deleted = 0
-      ORDER BY (SELECT MAX(l.created_at) FROM leads l WHERE l.assigned_to = u.id AND l.integration_id IS NOT NULL) IS NOT NULL,
-               (SELECT MAX(l.created_at) FROM leads l WHERE l.assigned_to = u.id AND l.integration_id IS NOT NULL), u.id LIMIT 1`).get()
-    || firstAdmin();
-}
 
 // Accepts the field names used by portals, Facebook/Zapier exports, website forms and telephony providers.
 function normaliseLeadPayload(raw) {
@@ -1788,8 +1852,7 @@ function ingestLead(integ, d, { kind = 'lead', payload, label } = {}) {
     logEvent(integ?.id, kind, 'duplicate', existing.id, `Existing open lead #${existing.id} (${existing.full_name})`, payload);
     return { lead: existing, status: 'duplicate' };
   }
-  const interior = isInteriorEnquiry(d);
-  const assignee = pickAssignee(integ, { interior });
+  const assignee = firstAdmin();
   const platform = PLATFORMS[integ?.platform] || PLATFORMS.website;
   const budget = parseBudget(d.budget);
   const id = transaction(() => {
@@ -1798,7 +1861,7 @@ function ingestLead(integ, d, { kind = 'lead', payload, label } = {}) {
       .run(str(d.name, 120) || `New enquiry ${phone}`, phone, str(d.email, 120), platform.source, matchProject(d.project) || integ?.project || '',
         matchConfig(d.configuration), budget, str(d.message, 2000), str(d.city, 60), assignee?.id ?? null, integ?.id ?? null, str(d.campaign, 120), str(d.external_ref, 80));
     const leadId = Number(info.lastInsertRowid);
-    logActivity(leadId, null, 'created', `Lead received from ${srcLabel}${integ ? ` (${integ.public_id})` : ''}${d.campaign ? ` · campaign "${str(d.campaign, 80)}"` : ''}. Auto-assigned to ${assignee ? fullName(assignee) : 'nobody'}${interior && assignee?.role === 'admin' ? ' (interior design enquiries go to the admin)' : ''}.${d.message ? `\nCustomer: "${str(d.message, 300)}"` : ''}`, null, 'registered');
+    logActivity(leadId, null, 'created', `Lead received from ${srcLabel}${integ ? ` (${integ.public_id})` : ''}${d.campaign ? ` · campaign "${str(d.campaign, 80)}"` : ''}. Auto-assigned to ${assignee ? fullName(assignee) : 'nobody'} (admin).${d.message ? `\nCustomer: "${str(d.message, 300)}"` : ''}`, null, 'registered');
     return leadId;
   });
   logEvent(integ?.id, kind, 'created', id, `New lead #${id} → ${assignee ? fullName(assignee) : 'unassigned'}`, payload);
@@ -1930,7 +1993,7 @@ app.post('/p/:key', (req, res, next) => {
       const g = gateway();
       const token = crypto.randomBytes(18).toString('base64url');
       db.prepare('INSERT INTO payments (lead_id, integration_id, purpose, amount, token, provider, payer_name, payer_phone, payer_email) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-        .run(r.lead.id, integ.id, 'Booking token', g.token_amount, token, g.mode === 'live' ? 'razorpay' : 'test', str(d.name, 120), r.lead.phone, str(d.email, 120));
+        .run(r.lead.id, integ.id, 'Booking token', g.token_amount, token, providerFor(g.mode), str(d.name, 120), r.lead.phone, str(d.email, 120));
       logActivity(r.lead.id, null, 'payment', `Customer started an online booking-token payment of ${inrFmt(g.token_amount)} from ${integ.name}`);
       return res.redirect(303, `/pay/${token}`);
     }
@@ -1995,6 +2058,7 @@ app.get('/pay/:token', wrapAsync(async (req, res) => {
       data-name="${h(pay.lead_name || pay.payer_name)}" data-phone="${h(pay.lead_phone || pay.payer_phone)}" data-email="${h(pay.payer_email)}" data-token="${h(pay.token)}">Pay securely (UPI / Card / Net banking)</button>
       <p class="fine">Payments are processed by Razorpay.</p></section><script src="https://checkout.razorpay.com/v1/checkout.js"></script><script src="/pay.js"></script>`, { csp: PAY_CSP });
   }
+  if (g.mode === 'upi') return upiPayPage(req, res, pay, g, summary);
   publicPage(res, 'Payment (test mode)', `${summary}<form method="post" action="/pay/${h(pay.token)}/test"><button class="btn" type="submit">Pay ${inrFmt(pay.amount)} (test mode)</button></form>
     <p class="fine">⚠️ Test mode — no real money is charged. The admin can switch to live Razorpay payments in Integrations.</p></section>`);
 }));
@@ -2002,9 +2066,61 @@ app.get('/pay/:token', wrapAsync(async (req, res) => {
 app.post('/pay/:token/test', (req, res, next) => {
   try {
     const pay = getPaymentByToken(req.params.token);
-    if (gateway().mode === 'live') throw new HttpError(403, 'Test payments are disabled');
+    if (gateway().mode !== 'test') throw new HttpError(403, 'Test payments are disabled');
     if (pay.status === 'created') markPaid(pay, { provider: 'test', provider_payment_id: `test_${randId(10)}`, method: 'upi (test)' });
     res.redirect(303, `/pay/${pay.token}`);
+  } catch (e) { next(e); }
+});
+
+// ---- Direct UPI (no gateway fees): opens GPay / PhonePe / Paytm with the amount filled in; the admin confirms the UTR. ----
+const UPI_APPS = [
+  { name: 'Google Pay', cls: 'gpay', pkg: 'com.google.android.apps.nbu.paisa.user', ios: 'gpay://upi/pay' },
+  { name: 'PhonePe', cls: 'phonepe', pkg: 'com.phonepe.app', ios: 'phonepe://pay' },
+  { name: 'Paytm', cls: 'paytm', pkg: 'net.one97.paytm', ios: 'paytmmp://pay' },
+];
+function upiQuery(pay, g) {
+  const note = `${pay.purpose} KRE${pay.id}`.replace(/[^\w .-]/g, '').slice(0, 50);
+  return [['pa', g.upi_id], ['pn', g.upi_name || 'Krish Real Estate'], ['am', pay.amount.toFixed(2)], ['cu', 'INR'], ['tn', note]]
+    .map(([k, v]) => `${k}=${encodeURIComponent(v).replace(/%40/g, '@')}`).join('&');
+}
+async function upiPayPage(req, res, pay, g, summary) {
+  if (!g.upi_id) return publicPage(res.status(503), 'Payment unavailable', '<section class="msg err"><h1>Online payment is not set up yet</h1><p>Please contact your Krish Real Estate advisor.</p></section>');
+  const q = upiQuery(pay, g);
+  const upiLink = `upi://pay?${q}`;
+  const ua = req.get('user-agent') || '';
+  const android = /android/i.test(ua);
+  const ios = /iphone|ipad|ipod/i.test(ua);
+  const appLink = (a) => (android ? `intent://pay?${q}#Intent;scheme=upi;package=${a.pkg};end` : `${a.ios}?${q}`);
+  const qr = await require('qrcode').toString(upiLink, { type: 'svg', margin: 1, width: 240, errorCorrectionLevel: 'M' });
+  const qrImg = `<img class="upi-qr" alt="UPI QR code" src="data:image/svg+xml;base64,${Buffer.from(qr).toString('base64')}">`;
+  const reported = pay.utr ? `<p class="ok">✅ We received your UPI reference <b>${h(pay.utr)}</b>. Our team will confirm your payment shortly.</p>` : '';
+  publicPage(res, 'Pay with UPI', `${summary}${reported}
+    ${android || ios ? `<div class="upi-apps">${UPI_APPS.map((a) => `<a class="btn upi-btn ${a.cls}" href="${h(appLink(a))}">Pay with ${a.name}</a>`).join('')}
+      <a class="btn upi-btn other" href="${h(upiLink)}">Pay with any UPI app</a></div>
+      <p class="fine">Tap your app — the amount and our UPI ID are filled in automatically. Or scan / screenshot the QR code below.</p>`
+    : '<p>Scan this QR code with Google Pay, PhonePe, Paytm or any UPI app on your phone.</p>'}
+    <div class="upi-qr-box">${qrImg}<p class="fine">UPI ID: <b>${h(g.upi_id)}</b> · ${h(g.upi_name)}</p></div>
+    <form class="pform" method="post" action="/pay/${h(pay.token)}/utr">
+      <h2>${pay.utr ? 'Update your payment reference' : 'Paid? Tell us your reference'}</h2>
+      <label>UPI transaction ID / UTR (12 digits, shown in your UPI app after paying)<input name="utr" required inputmode="numeric" maxlength="30" autocomplete="off" value="${h(pay.utr)}" placeholder="e.g. 412345678901"></label>
+      <button type="submit">Submit payment reference</button>
+    </form></section>`);
+}
+app.post('/pay/:token/utr', (req, res, next) => {
+  try {
+    const pay = getPaymentByToken(req.params.token);
+    publicRateLimit(req);
+    const utr = String(req.body.utr || '').replace(/[\s-]/g, '').toUpperCase();
+    if (pay.status !== 'created') return res.redirect(303, `/pay/${pay.token}`);
+    if (!/^[A-Z0-9]{10,22}$/.test(utr)) {
+      return publicPage(res.status(400), 'Check your reference', `<section class="msg err"><h1>Please check the UTR</h1><p>It is the 12-digit UPI transaction ID shown in your UPI app after a successful payment.</p><a class="btn" href="/pay/${h(pay.token)}">Go back</a></section>`);
+    }
+    if (utr !== pay.utr) {
+      db.prepare("UPDATE payments SET utr = ?, utr_at = datetime('now') WHERE id = ?").run(utr, pay.id);
+      if (pay.lead_id) logActivity(pay.lead_id, null, 'payment', `🧾 Customer reports UPI payment of ${inrFmt(pay.amount)} (${pay.purpose}) · UTR ${utr} — check your bank/UPI app and confirm in Payments`);
+      logEvent(pay.integration_id, 'payment', 'pending', pay.lead_id, `UTR ${utr} reported for ${inrFmt(pay.amount)} — awaiting confirmation`, { utr });
+    }
+    publicPage(res, 'Thank you', `<section class="msg"><h1>Thank you! 🙏</h1><p>We received your UPI reference <b>${h(utr)}</b> for ${inrFmt(pay.amount)}.</p><p>Our team will verify it and confirm your payment shortly.</p></section>`);
   } catch (e) { next(e); }
 });
 
@@ -2144,7 +2260,7 @@ app.get('/api/integrations', adminOnly, wrap((req) => {
     .map((i) => ({ ...i, config: mask(integConfig(i)), platform_label: PLATFORMS[i.platform]?.label || i.platform, group: PLATFORMS[i.platform]?.group || 'web' }));
   return {
     integrations: list, platforms: PLATFORMS, base_url: baseUrl(req),
-    gateway: mask(gateway()), telephony: mask(ensureTelephonyToken()),
+    gateway: mask(gateway()), telephony: mask(ensureTelephonyToken()), email: mask(emailSettings()),
   };
 }));
 
@@ -2156,9 +2272,6 @@ function parseIntegrationBody(b, existing) {
   }
   if (b.name !== undefined || !existing) { out.name = str(b.name, 80) || PLATFORMS[b.platform]?.label; }
   if (b.project !== undefined) out.project = str(b.project, 80);
-  if (b.assign_mode !== undefined) out.assign_mode = b.assign_mode === 'fixed' ? 'fixed' : 'round_robin';
-  if (b.assign_user !== undefined) out.assign_user = b.assign_user ? Number(b.assign_user) : null;
-  if (out.assign_mode === 'fixed' && !out.assign_user && !existing?.assign_user) throw bad('Choose the sales person who gets these leads');
   if (b.tracking_number !== undefined) {
     out.tracking_number = str(b.tracking_number, 20);
     if (out.tracking_number && !/^\+?[\d\s-]{8,16}$/.test(out.tracking_number)) throw bad('Tracking number looks invalid');
@@ -2232,11 +2345,23 @@ app.put('/api/settings/gateways', adminOnly, wrap((req) => {
   const b = req.body || {};
   if (b.gateway) {
     const old = gateway();
-    const g = unmask({ mode: b.gateway.mode === 'live' ? 'live' : 'test', key_id: str(b.gateway.key_id, 60), key_secret: str(b.gateway.key_secret, 120), webhook_secret: str(b.gateway.webhook_secret, 120) }, old);
+    const g = unmask({ mode: ['live', 'upi'].includes(b.gateway.mode) ? b.gateway.mode : 'test', key_id: str(b.gateway.key_id, 60), key_secret: str(b.gateway.key_secret, 120), webhook_secret: str(b.gateway.webhook_secret, 120) }, old);
     const amt = intOrNull(b.gateway.token_amount);
     g.token_amount = amt && amt >= 1 ? amt : old.token_amount;
+    if (b.gateway.upi_id !== undefined) g.upi_id = str(b.gateway.upi_id, 120).replace(/\s/g, '').toLowerCase();
+    if (b.gateway.upi_name !== undefined) g.upi_name = str(b.gateway.upi_name, 50) || 'Krish Real Estate';
+    if (g.upi_id && !VPA_RE.test(g.upi_id)) throw bad('UPI ID looks invalid — it should look like krishrealestate@okhdfcbank');
     if (g.mode === 'live' && (!g.key_id || !g.key_secret)) throw bad('Enter the Razorpay Key ID and Key Secret before switching to live mode');
+    if (g.mode === 'upi' && !(g.upi_id ?? old.upi_id)) throw bad('Enter your UPI ID before switching to direct UPI payments');
     setSetting('payment_gateway', { ...old, ...g });
+  }
+  if (b.email) {
+    const old = emailSettings();
+    const e = unmask({ smtp_user: str(b.email.smtp_user, 120).toLowerCase(), smtp_pass: str(b.email.smtp_pass, 60), from_name: str(b.email.from_name, 60) || 'Krish Real Estate' }, old);
+    if (e.smtp_user && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.smtp_user)) throw bad('Enter a valid Gmail address');
+    if (e.smtp_user && !e.smtp_pass) throw bad('Enter the Gmail app password');
+    setSetting('email', e);
+    mailer = null;
   }
   if (b.telephony) {
     const old = ensureTelephonyToken();
@@ -2256,7 +2381,7 @@ app.put('/api/settings/gateways', adminOnly, wrap((req) => {
 }));
 
 // Payments for a lead (sales person can request for own leads)
-app.post('/api/leads/:id/payment-request', wrap((req) => {
+app.post('/api/leads/:id/payment-request', wrapAsync(async (req) => {
   const lead = getLeadFor(req, req.params.id);
   const b = req.body || {};
   const amount = intOrNull(b.amount);
@@ -2270,11 +2395,39 @@ app.post('/api/leads/:id/payment-request', wrap((req) => {
   }
   const token = crypto.randomBytes(18).toString('base64url');
   const g = gateway();
+  const purpose = str(b.purpose, 60) || 'Booking token';
   const info = db.prepare('INSERT INTO payments (lead_id, integration_id, unit_id, requested_by, purpose, amount, token, provider, payer_name, payer_phone, payer_email, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .run(lead.id, lead.integration_id ?? null, unitId, req.user.id, str(b.purpose, 60) || 'Booking token', amount, token, g.mode === 'live' ? 'razorpay' : 'test', lead.full_name, lead.phone, lead.email, str(b.note, 300));
+    .run(lead.id, lead.integration_id ?? null, unitId, req.user.id, purpose, amount, token, providerFor(g.mode), lead.full_name, lead.phone, lead.email, str(b.note, 300));
   const link = `${baseUrl(req)}/pay/${token}`;
-  logActivity(lead.id, req.user.id, 'payment', `Payment link sent: ${inrFmt(amount)} (${str(b.purpose, 60) || 'Booking token'})`);
-  return { id: Number(info.lastInsertRowid), link, whatsapp: `https://wa.me/${lead.phone.startsWith('+') ? lead.phone.slice(1) : `91${lead.phone}`}?text=${encodeURIComponent(`Dear ${lead.full_name}, please use this secure link to pay ${inrFmt(amount)} towards ${str(b.purpose, 60) || 'your booking token'} with Krish Real Estate: ${link}`)}` };
+  const how = g.mode === 'upi' ? 'Tap the link to pay instantly with Google Pay, PhonePe, Paytm or any UPI app' : 'Please use this secure link to pay';
+  const message = `Dear ${lead.full_name}, ${how}: ${inrFmt(amount)} towards ${purpose} with Krish Real Estate.\n${link}`;
+  let emailed = false; let emailError = '';
+  if (lead.email) {
+    try {
+      emailed = await sendEmail(lead.email, `Payment link: ${inrFmt(amount)} – ${purpose} · Krish Real Estate`, `${message}\n\nThank you,\nKrish Real Estate`,
+        `<p>Dear ${h(lead.full_name)},</p><p>${h(how)}: <b>${inrFmt(amount)}</b> towards ${h(purpose)} with Krish Real Estate.</p>
+        <p><a href="${h(link)}" style="display:inline-block;padding:12px 22px;background:#1a73e8;color:#fff;border-radius:8px;text-decoration:none;font-weight:bold">Pay ${inrFmt(amount)} now</a></p>
+        <p style="color:#666;font-size:13px">Or open: ${h(link)}</p><p>Thank you,<br>Krish Real Estate</p>`);
+    } catch (e) { emailError = e.message; }
+  }
+  logActivity(lead.id, req.user.id, 'payment', `Payment link sent: ${inrFmt(amount)} (${purpose})${emailed ? ` · emailed to ${lead.email}` : ''}${emailError ? ` · email failed: ${str(emailError, 120)}` : ''}`);
+  return {
+    id: Number(info.lastInsertRowid), link, emailed, email: lead.email || '', email_error: emailError, email_configured: !!emailSettings().smtp_user,
+    whatsapp: `https://wa.me/${lead.phone.startsWith('+') ? lead.phone.slice(1) : `91${lead.phone}`}?text=${encodeURIComponent(message)}`,
+  };
+}));
+
+// Admin confirms a direct UPI / bank payment after seeing it in the bank or UPI business app.
+app.post('/api/payments/:id/confirm', adminOnly, wrap((req) => {
+  const p = db.prepare('SELECT * FROM payments WHERE id = ?').get(Number(req.params.id));
+  if (!p) throw new HttpError(404, 'Payment not found');
+  if (p.status !== 'created') throw bad('Only unpaid links can be confirmed');
+  const ref = String(req.body?.utr || p.utr || '').replace(/[\s-]/g, '').toUpperCase();
+  if (!/^[A-Z0-9]{6,30}$/.test(ref)) throw bad('Enter the UTR / transaction reference you see in your bank or UPI app');
+  if (db.prepare('SELECT 1 FROM payments WHERE provider_payment_id = ? AND id != ?').get(ref, p.id)) throw bad('This reference is already recorded on another payment');
+  markPaid(p, { provider: 'upi', provider_payment_id: ref, method: 'upi (confirmed by admin)' });
+  audit(req.user.id, 'payment_confirmed', `Payment #${p.id} ${inrFmt(p.amount)} · ref ${ref}`);
+  return { ok: true };
 }));
 
 app.post('/api/payments/:id/cancel', wrap((req) => {

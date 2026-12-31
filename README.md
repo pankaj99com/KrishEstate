@@ -17,7 +17,7 @@ app has a **🌐 Website** link, so there's no second login. Customers who sign 
 numbers cannot be used to create customer accounts.
 
 **Every customer sign-up and request becomes a lead automatically** (integration *“Customer portal – website sign-ups”*,
-ID `KRE-WEB-…`), is auto-assigned round-robin to a sales person (interior design enquiries go to the admin), and the request appears in the lead's timeline.
+ID `KRE-WEB-…`), is auto-assigned to the admin (who can reassign it to a sales person), and the request appears in the lead's timeline.
 Site-visit requests also set the lead's next follow-up. An existing open lead with the same mobile number is reused (no duplicates).
 
 ## Run it
@@ -124,6 +124,8 @@ first column), a scroll-progress bar and a back-to-top button. Animations switch
 * **Projects** have a **basic rate (₹ per sq ft)**. Admin adds flats with **➕ Add flats** on the Flats page: tower name, floor range
   and the layout of one floor (configuration, area in sq ft, dimensions, facing per position). Flat numbers are floor + position
   (1201, 1202…; ground floor G01). Any flat can be edited, given a custom rate (e.g. floor-rise / corner premium), blocked or deleted.
+  **📥 Import flats** (Projects page, admin) adds a ready-made flat list from `seed/flats/*.json` (e.g. *Mahendra Aarya*, 53 flats
+  from the builder's possession letter) in one click, optionally removing all existing flats first (held/booked/paid flats are never removed).
 * **Flats** page (sales & admin): pick project and tower, see every floor like seats in a bus booking site — green = available,
   amber = on hold, striped = booked, dark = blocked; your own customers' flats are outlined in gold. Filter by 2 BHK / 3 BHK / 4 BHK…
   or "only available". Tap a flat to see area, dimensions, facing, rate and list price (area × rate).
@@ -141,16 +143,19 @@ first column), a scroll-progress bar and a back-to-top button. Animations switch
 
 * **One integration per platform / campaign**, each with its own **unique ID** (e.g. `KRE-FB-F9TB`), secret token, lead link,
   property-page tracking link and tracking phone number. Built-in types: 99acres, MagicBricks, Housing.com, NoBroker,
-  Facebook Lead Ads, Instagram Lead Ads, Google Ads, website. Leads are auto-assigned (round-robin or one sales person;
-  leads whose campaign mentions *interior* go to the admin),
+  Facebook Lead Ads, Instagram Lead Ads, Google Ads, website. Every new enquiry is auto-assigned to the admin, who can
+  reassign it to a sales person,
   duplicates are matched to the existing open lead, and every lead shows "came from … · ID · campaign".
 * **Lead link** `POST /hooks/lead/<ID>?token=…` accepts portal fields (SenderName/SenderMobile/QueryInfo…), generic JSON,
   Zapier/Make exports and Meta `field_data`. Facebook/Instagram webhooks are supported (verify token = integration token;
   add a Page access token to fetch lead details, and the app secret to verify signatures).
 * **Property page** `/p/<ID>` — share on listings, ads, QR codes: customers enquire and can pay a booking token; the lead and
   payment are tagged with that platform.
-* **Payments**: sales people send secure payment links (💳 Request payment → WhatsApp). Test mode until Razorpay keys are
-  entered; live mode uses Razorpay Checkout + webhook `/hooks/razorpay` (signature verified). Payments are matched to the
+* **Payments**: sales people send secure payment links (💳 Request payment). WhatsApp opens automatically with the
+  message ready to send, and the link is emailed automatically (free, via Gmail) when the customer has an email address.
+  Three modes: **Direct UPI (no fees)** — the link opens Google Pay / PhonePe / Paytm / any UPI app (QR code on desktop)
+  with the amount filled in, the customer enters the UTR and the admin clicks **✅ Confirm paid**; **Razorpay** — Checkout +
+  webhook `/hooks/razorpay` (signature verified, auto-confirmed); **Test mode**. Payments are matched to the
   customer, sales person and lead source.
 * **Calls**: 📞 Tracked call on every customer. Manual mode records the outcome/duration/notes; Exotel mode bridges the call
   (recorded) and fills results automatically via `/hooks/call?token=…` (also works with Knowlarity/MyOperator style callbacks).

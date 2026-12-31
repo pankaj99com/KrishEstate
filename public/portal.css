@@ -14,3 +14,8 @@
 button,.btn{display:inline-block;width:100%;border:0;border-radius:14px;padding:.85rem 1rem;font:inherit;font-weight:700;font-size:1rem;color:#fff;cursor:pointer;text-align:center;text-decoration:none;
 background:linear-gradient(135deg,#0d6b58,#14a085 55%,#0e7490);box-shadow:0 10px 22px -10px rgba(13,107,88,.8)}
 .fine{font-size:.78rem;color:#667085}.paybox h1{margin:0;font-size:2rem}.msg{text-align:center}.msg.err h1{color:#be123c}
+.paybox .ok{color:#047857;background:#ecfdf5;padding:.7rem;border-radius:12px}
+.upi-apps{display:grid;gap:.6rem;margin:1rem 0 .4rem}.upi-btn.gpay{background:#1a73e8;box-shadow:none}.upi-btn.phonepe{background:#5f259f;box-shadow:none}
+.upi-btn.paytm{background:#00baf2;box-shadow:none}.upi-btn.other{background:#fff;color:#0d6b58;border:1.5px solid #0d6b58;box-shadow:none}
+.upi-qr-box{text-align:center;margin:1rem 0}.upi-qr{width:220px;height:220px;background:#fff;padding:6px;border:1px solid #e4e7ec;border-radius:12px}
+.paybox .pform{box-shadow:none;padding:1rem 0 0;border-top:1px solid #e4e7ec;border-radius:0}

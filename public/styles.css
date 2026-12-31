@@ -584,6 +584,7 @@ b.neg, .neg b { color: var(--danger); }
 .src-line { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
 .warn-box { background: var(--warn-soft); color: var(--warn); border: 1px solid rgba(217, 119, 6, .25); padding: .6rem .8rem; border-radius: 12px; font-size: .9rem; margin: .5rem 0; }
 .warn-box a { font-weight: 700; }
+.ok-box { background: var(--ok-soft); color: var(--ok); border: 1px solid rgba(5, 150, 105, .25); padding: .6rem .8rem; border-radius: 12px; font-size: .9rem; margin: .5rem 0; }
 .sec-h { margin: 1.4rem 0 .7rem; font-size: 1.1rem; }
 .integ-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 1rem; }
 .integ-card { margin: 0; display: grid; gap: .7rem; align-content: start; }

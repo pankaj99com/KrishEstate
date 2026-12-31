@@ -106,14 +106,19 @@ backups; you can also export from the Turso dashboard.
      subscribe the Page to *leadgen* with the *Lead link* as callback URL and the *Verify token*; paste a Page access token in ✏️ Edit.
    - **Website / QR codes / Google Ads**: use the *Property page* link.
    - **Use 🧪 Test lead** on each card to confirm it works.
-6. **Payments**: create a Razorpay account → Settings → API keys → paste *Key ID* and *Key secret*; add a webhook to
-   `https://<your-address>/hooks/razorpay` (events: payment.captured, payment.failed, refund.processed) and paste its secret;
-   switch **Mode** to **Live**. Until then everything runs in safe **test mode**.
+6. **Payments** (Integrations → 💳 Payments). Until you choose a mode everything runs in safe **test mode**.
+   - **Direct UPI – no fees** (recommended): get a free business UPI ID / QR (GPay for Business, PhonePe Business, Paytm
+     for Business or your bank), enter it as *Your UPI ID* and pick **Direct UPI**. Customers pay straight into your account;
+     when they submit the UTR, check your bank/UPI app and click **✅ Confirm paid** in Payments.
+   - **Razorpay** (≈2% fee, auto-confirmed): Settings → API keys → paste *Key ID* and *Key secret*; add a webhook to
+     `https://<your-address>/hooks/razorpay` (events: payment.captured, payment.failed, refund.processed) and paste its secret.
+   - **Email (free)**: in a Gmail account turn on 2-Step Verification, create an App password
+     (myaccount.google.com/apppasswords) and enter both under **📧 Email** — payment links are then emailed automatically.
 7. **Call tracking**: with Exotel, enter SID, API key/token and your ExoPhone; set the *Call status webhook* on every
    tracking number. Without it, executives log each call result in the app (manual mode).
 8. **Public website**: share `https://<your-address>/` with customers (ads, WhatsApp, visiting cards). Projects marked
    *active* with flats added appear there automatically with live availability. Every customer who registers appears
-   in **Leads** with source *Customer portal – website sign-ups* and is auto-assigned to a sales person.
+   in **Leads** with source *Customer portal – website sign-ups* and is auto-assigned to the admin.
 9. **Testimonials** (☰ More → ⭐ Testimonials): the website starts with 8 *illustrative* stories (happy buyers, buyers
    helped with finance, owners cared for 10+ years), clearly labelled “Illustrative story”. Replace them with your real
    customers’ words – only with their permission – and set **Is this a real customer?** to *Real customer*; the label
