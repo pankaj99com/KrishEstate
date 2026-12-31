@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /staff/
+Disallow: /api/
+Disallow: /c/api/
+Disallow: /pay/
+Disallow: /hooks/
+
+Sitemap: https://krish-realestate-app.vercel.app/sitemap.xml
