@@ -71,13 +71,14 @@ function inrShort(n) {
 const pct = (x) => (x === null || x === undefined ? '—' : `${Math.round(x * 100)}%`);
 const stageLabel = (k) => state.meta.stages.find((s) => s.key === k)?.label || k || '';
 const stageIdx = (k) => state.meta.stages.findIndex((s) => s.key === k);
-const activityLabel = (t) => ({
+const ACTIVITY_LABELS = {
   call: '📞 Call', whatsapp: '💬 WhatsApp/SMS', meeting: '🤝 Meeting', site_visit: '🏗️ Site visit', email: '✉️ Email', note: '📝 Note',
   created: '🆕 Registered', stage_change: '➡️ Stage moved', follow_up: '⏰ Follow-up set', updated: '✏️ Details edited',
   won: '🎉 Booked', lost: '❌ Lost', reassigned: '🔁 Reassigned', reopened: '↩️ Reopened', unit_hold: '🏢 Flat on hold', unit_release: '🔓 Hold released',
   quote: '🏷️ Price negotiated',
   enquiry: '🔁 Enquired again', payment: '💳 Payment', missed_call: '📵 Missed call',
-}[t] || t);
+};
+const activityLabel = (t) => ACTIVITY_LABELS[t] || t;
 const toLocalInput = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 const initials = (name) => String(name || '?').split(/[\s-]+/).filter((w) => /^[A-Za-z]/.test(w)).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?';
 
@@ -2079,7 +2080,7 @@ async function viewActivity(view) {
   }
   body.innerHTML = `<form class="toolbar" id="act-filters">
       <select name="agent"><option value="">Everyone</option>${state.users.map((u) => `<option value="${u.id}"${qp.get('agent') === String(u.id) ? ' selected' : ''}>${esc(u.name)}</option>`).join('')}</select>
-      <select name="type"><option value="">All types</option>${['call', 'whatsapp', 'meeting', 'site_visit', 'email', 'note', 'created', 'stage_change', 'follow_up', 'won', 'lost', 'reassigned', 'updated'].map((t) => `<option value="${t}"${qp.get('type') === t ? ' selected' : ''}>${esc(activityLabel(t))}</option>`).join('')}</select>
+      <select name="type"><option value="">All types</option>${Object.keys(ACTIVITY_LABELS).map((t) => `<option value="${t}"${qp.get('type') === t ? ' selected' : ''}>${esc(activityLabel(t))}</option>`).join('')}</select>
     </form><div class="card"><ul class="timeline scroll-y tall" id="feed"></ul></div>`;
   const form = $('#act-filters');
   const load = async () => {
@@ -2093,7 +2094,7 @@ async function viewActivity(view) {
       · <a href="#/leads/${a.lead_id}">${esc(a.lead_name)}</a> <span class="small muted">${esc(fmtDateTime(a.created_at))}</span></div>
       ${a.note ? `<div class="t-note small">${esc(a.note)}</div>` : ''}</li>`).join('') || '<li class="empty">No activity yet</li>';
   };
-  form.addEventListener('change', load);
+  form.addEventListener('change', () => load().catch((e) => toast(e.message, true)));
   await load();
 }
 

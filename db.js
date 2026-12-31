@@ -25,8 +25,15 @@ function wrapLibsql(raw) {
         run: (...p) => { const r = s.run(norm(p)); return { changes: r.changes, lastInsertRowid: r.lastInsertRowid }; },
       };
     },
-    // Pull changes made by other server instances (at most every 300 ms unless forced).
-    sync(force = false) { if (TURSO_URL && (force || Date.now() - lastSync > 300)) { raw.sync(); lastSync = Date.now(); } },
+    // Pull changes made by other server instances (at most every 300 ms unless forced). A Vercel instance that was idle can
+    // hold a stale HTTP connection to Turso (hyper IncompleteMessage); retrying makes the client open a fresh one.
+    sync(force = false) {
+      if (!TURSO_URL || (!force && Date.now() - lastSync <= 300)) return;
+      for (let attempt = 1; ; attempt++) {
+        try { raw.sync(); break; } catch (e) { if (attempt >= 3) throw e; }
+      }
+      lastSync = Date.now();
+    },
   };
 }
 
