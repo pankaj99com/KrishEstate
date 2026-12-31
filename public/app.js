@@ -483,9 +483,18 @@ async function router() {
     else view.innerHTML = '<div class="empty">Page not found.</div>';
     animateIn(view);
   } catch (err) {
-    if (err.status !== 401) view.innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+    if (err.status === 401) return;
+    if (!err.status) reportClientError(err);
+    view.innerHTML = `<div class="error-box">${esc(err.status ? err.message : `This page hit a problem (${err.message}). It has been reported — please try again or refresh.`)}</div>`;
   }
 }
+function reportClientError(err) {
+  if (!state.me) return;
+  fetch('/api/client-error', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ page: location.hash, message: String(err?.message || err), stack: String(err?.stack || '') }) }).catch(() => {});
+}
+window.addEventListener('error', (e) => reportClientError(e.error || e.message));
+window.addEventListener('unhandledrejection', (e) => { if (!e.reason?.status) reportClientError(e.reason); });
 const queryParams = () => new URLSearchParams((location.hash.split('?')[1]) || '');
 
 // ================= Auth views =================
@@ -2073,6 +2082,7 @@ async function viewActivity(view) {
   const body = $('#act-body');
   if (tab === 'audit') {
     const rows = await api('GET', '/api/audit');
+    if (!Array.isArray(rows)) throw new Error(`Audit log returned ${rows === null ? 'no data' : typeof rows}`);
     body.innerHTML = `<div class="card"><div class="table-wrap"><table><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Details</th></tr></thead><tbody>
       ${rows.map((r) => `<tr><td class="nowrap">${esc(fmtDateTime(r.created_at))}</td><td>${esc(r.actor_name || '—')}</td><td>${esc(r.action.replace(/_/g, ' '))}</td><td>${esc(r.details)}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">Nothing yet</td></tr>'}
       </tbody></table></div></div>`;
@@ -2089,6 +2099,7 @@ async function viewActivity(view) {
     if (f.agent) p.set('agent', f.agent);
     if (f.type) p.set('type', f.type);
     const rows = await api('GET', `/api/activity?${p}`);
+    if (!Array.isArray(rows)) throw new Error(`Activity returned ${rows === null ? 'no data' : typeof rows}`);
     $('#feed').innerHTML = rows.map((a) => `<li class="t-${esc(a.type)}"><div class="t-head"><strong>${esc(a.user_name || 'System')}</strong> ${esc(activityLabel(a.type))}
       ${a.type === 'stage_change' ? `<span class="chip">${esc(stageLabel(a.from_stage))} → ${esc(stageLabel(a.to_stage))}</span>` : ''}
       · <a href="#/leads/${a.lead_id}">${esc(a.lead_name)}</a> <span class="small muted">${esc(fmtDateTime(a.created_at))}</span></div>

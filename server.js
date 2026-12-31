@@ -253,6 +253,18 @@ const publicUser = (u) => ({
 
 app.get('/api/me', wrap((req) => publicUser(req.user)));
 
+// Browser-side crashes (e.g. on staff phones) are written to the server log so they can be diagnosed.
+const clientErrorTimes = new Map();
+app.post('/api/client-error', wrap((req) => {
+  const now = Date.now();
+  const recent = (clientErrorTimes.get(req.user.id) || []).filter((t) => now - t < 60e3);
+  if (recent.length >= 10) return { ok: false };
+  recent.push(now); clientErrorTimes.set(req.user.id, recent);
+  const b = req.body || {};
+  console.error('client error', JSON.stringify({ user: req.user.id, role: req.user.role, page: str(b.page, 200), message: str(b.message, 500), stack: str(b.stack, 2000), ua: str(req.get('user-agent'), 200) }));
+  return { ok: true };
+}));
+
 app.post('/api/me/password', wrap((req, res) => {
   const b = req.body || {};
   if (!verifyPassword(String(b.current_password || ''), req.user.password_hash)) throw bad('Current password is incorrect');
